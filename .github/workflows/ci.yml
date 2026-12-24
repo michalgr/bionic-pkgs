@@ -37,7 +37,7 @@ jobs:
       - name: Check Nix Code Formatting
         run: |
           if ! nix fmt -- --ci; then
-            echo "::error::Nix code formatting check failed! Run 'nix fmt' locally or comment '/format' on the PR."
+            echo "::error::Nix code formatting check failed! Run 'nix fmt' locally or apply the formatting-patch artifact."
             # Ensure formatted changes are written to disk for diff generation
             nix fmt >/dev/null 2>&1 || true
             git --no-pager diff > formatting.patch
@@ -47,7 +47,7 @@ jobs:
             if [ -n "$GITHUB_STEP_SUMMARY" ]; then
               {
                 echo "### ⚠️ Nix Code Formatting Check Failed"
-                echo "The following files do not match formatting rules. Run \`nix fmt\` locally, comment \`/format\` on the PR, or apply this patch:"
+                echo "The following files do not match formatting rules. Run \`nix fmt\` locally or apply this patch:"
                 echo ""
                 echo '```diff'
                 cat formatting.patch
