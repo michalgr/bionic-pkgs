@@ -200,18 +200,26 @@ Every testable CLI package implements a dedicated test script under `tests/tools
   - Boots a single Android API 34 x86_64 emulator instance (`ubuntu-22.04` with KVM), deploys all three packages, and invokes the test orchestrator (`tests/run-device-tests.sh --tools strace,elfutils,python3`).
 
 - **Tier 2: Full Matrix Build & Sysroot Integration** (`.github/workflows/ci.yml` & `scripts/ci-emulator-test.sh`):
-  - Executes full matrix builds across host platforms and Android target ABIs (`aarch64-android`, `x86_64-android`).
+  - Runs per commit and pull request on `x86_64-linux` across both Android target ABIs (`aarch64-android`, `x86_64-android`), avoiding GitHub Actions macOS runner capacity bottlenecks on PRs and release publishing.
+  - Evaluates flake schemas across all supported systems (`--all-systems`) and verifies ADB push app evaluation for both `x86_64-linux` and `aarch64-darwin` on `ubuntu-latest`.
   - Unpacks `sysroot-x86_64.tar.gz` and `bpftrace-static-x86_64.tar.gz` on an Android API 34 emulator instance to run standalone static `bpftrace`, master sysroot orchestrator (`run-device-tests.sh --deploy-mode sysroot`), and cross-tool integration suite (`test-integration.sh`).
 
 ### Audit & Toolchain Inspection Workflow
 
 - **Audit / Toolchain Flags & Dependencies** (`.github/workflows/audit.yml`):
-  - Unified audit workflow running across host systems (`x86_64-linux`, `aarch64-darwin`) and target ABIs (`aarch64-android`, `x86_64-android`).
+  - Per-commit/PR audit workflow running on `x86_64-linux` across target ABIs (`aarch64-android`, `x86_64-android`).
   - Inspects and verifies toolchain flags (`verify-flags`) and generates project dependency graphs (`scripts/list-deps.sh`).
+
+### Nightly macOS Build & Integration Workflow
+
+- **Nightly / macOS Matrix Build & Integration Test** (`.github/workflows/macos-nightly.yml`):
+  - Scheduled nightly at `03:53 UTC` (`53 3 * * *`) and manually triggerable via `workflow_dispatch` so `aarch64-darwin` builds do not contend for limited GitHub Actions macOS runner capacity on every commit.
+  - Consolidates `verify-flags`, `scripts/list-deps.sh`, and full `aarch64-darwin` ELF verification checks into one parallel job per target ABI (`aarch64-android`, `x86_64-android`), minimizing macOS runner allocation while keeping the `aarch64-darwin` Cachix binary cache warm.
+  - Packages `sysroot-x86_64.tar.gz` and `bpftrace-static-x86_64.tar.gz` on `macos-latest` and runs the full Android 14 emulator integration suite (`scripts/ci-emulator-test.sh`) downstream on `ubuntu-22.04` (KVM) to verify macOS-compiled binaries end-to-end.
 
 ### Phased Binary Caching
 - **Design for Cacheability**: The architecture guarantees deterministic store paths and pure derivations, ensuring out-of-the-box compatibility with any Nix binary cache.
-- **Cachix Setup**: Cachix substituter configuration (`bionic-pkgs.cachix.org`) is actively integrated via `nixConfig` in `flake.nix`. GitHub CI is securely configured to push artifacts to this cache on successful matrix builds.
+- **Cachix Setup**: Cachix substituter configuration (`bionic-pkgs.cachix.org`) is actively integrated via `nixConfig` in `flake.nix`. GitHub CI is securely configured to push Linux artifacts per commit and macOS (`aarch64-darwin`) artifacts nightly.
 
 ---
 

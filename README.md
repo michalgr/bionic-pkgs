@@ -66,7 +66,7 @@ adb shell "/data/local/tmp/sysroot/env.sh strace -p 1"
 
 ### Binary Cache (Cachix) & Nix Usage
 
-`bionic-pkgs` maintains a Cachix binary cache containing prebuilt binaries for Linux (`x86_64-linux`) and macOS (`aarch64-darwin`).
+`bionic-pkgs` maintains a Cachix binary cache containing prebuilt binaries for Linux (`x86_64-linux`, updated per commit) and macOS (`aarch64-darwin`, updated nightly).
 
 To configure the Cachix substituter on your system:
 

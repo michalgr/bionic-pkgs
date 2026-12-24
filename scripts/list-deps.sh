@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CURRENT_SYSTEM=$(nix eval --raw --expr 'builtins.currentSystem' 2>/dev/null || echo "x86_64-linux")
+CURRENT_SYSTEM=$(nix eval --raw --impure --expr 'builtins.currentSystem' 2>/dev/null || echo "x86_64-linux")
 TARGET="${1:-aarch64-android}"
 SYSTEM="${2:-${CURRENT_SYSTEM}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

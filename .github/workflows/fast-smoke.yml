@@ -40,10 +40,11 @@ jobs:
 
       - name: Build Fast Smoke Static ELF Checks
         run: |
+          system=$(nix eval --raw --impure --expr 'builtins.currentSystem')
           nix build \
-            .#checks.x86_64-linux.check-elf-x86_64-android-strace \
-            .#checks.x86_64-linux.check-elf-x86_64-android-elfutils \
-            .#checks.x86_64-linux.check-elf-x86_64-android-python3
+            ".#checks.${system}.check-elf-x86_64-android-strace" \
+            ".#checks.${system}.check-elf-x86_64-android-elfutils" \
+            ".#checks.${system}.check-elf-x86_64-android-python3"
 
       - name: Enable KVM permissions
         run: sudo chmod 666 /dev/kvm
