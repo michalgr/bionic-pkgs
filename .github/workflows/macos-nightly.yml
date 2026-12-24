@@ -1,0 +1,118 @@
+name: Nightly / macOS Matrix Build & Integration Test
+
+on:
+  schedule:
+    - cron: '53 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  macos-build:
+    name: Build & Audit (${{ matrix.target }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-android, x86_64-android]
+
+    env:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Setup Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+          use-gha-cache: true
+
+      - name: Setup Cachix (if secret configured)
+        uses: cachix/cachix-action@v15
+        with:
+          name: bionic-pkgs
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+
+      - name: Inspect & Verify Toolchain Flags
+        run: |
+          nix build .#${{ matrix.target }}.verify-flags
+          cat ./result/flags.log
+
+      - name: Audit Dependency Graph & List Projects
+        run: |
+          bash scripts/list-deps.sh "${{ matrix.target }}"
+
+      - name: Build ELF Verification Checks
+        run: |
+          system=$(nix eval --raw --impure --expr 'builtins.currentSystem')
+          checks=$(nix eval --raw ".#checks.${system}" --apply "checks: builtins.concatStringsSep \" \" (builtins.map (name: \".#checks.${system}.\${name}\") (builtins.filter (name: !(builtins.isNull (builtins.match \".*${{ matrix.target }}.*\" name))) (builtins.attrNames checks)))")
+          if [ -n "$checks" ]; then
+            echo "Building checks for target ${{ matrix.target }}: $checks"
+            read -ra check_args <<< "$checks"
+            nix build "${check_args[@]}" --print-build-logs
+          else
+            echo "No checks found for target ${{ matrix.target }}"
+          fi
+
+      - name: Package Sysroot & bpftrace Archives (x86_64-android)
+        if: matrix.target == 'x86_64-android'
+        run: |
+          echo "Building sysroot and bpftrace-static archive for x86_64-android (x86_64)..."
+          nix build .#x86_64-android-sysroot --out-link result-sysroot --print-build-logs
+          nix build .#x86_64-android-bpftrace-static-archive --out-link result-bpftrace --print-build-logs
+
+          mkdir -p dist
+          cp result-sysroot/sysroot-x86_64.tar.gz dist/
+          cp result-bpftrace/bpftrace-static-x86_64.tar.gz dist/
+
+          ls -lh dist/
+
+      - name: Upload Target Archives (x86_64-android)
+        if: matrix.target == 'x86_64-android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-archives-x86_64-android
+          path: dist/*.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  emulator-test-x86_64:
+    name: Sysroot & eBPF Suite — macOS Build (Android 14 x86_64)
+    needs: macos-build
+    # Use ubuntu-22.04 instead of ubuntu-latest to avoid KVM nesting / boot timeout flakes on 24.04
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Target Archives (x86_64-android)
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-archives-x86_64-android
+          path: dist/
+
+      - name: Enable KVM permissions
+        run: sudo chmod 666 /dev/kvm
+
+      - name: Run Master Sysroot & Integration Test Suite
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-accel: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-metrics -no-snapshot-save -camera-back none
+          script: ./scripts/ci-emulator-test.sh dist
