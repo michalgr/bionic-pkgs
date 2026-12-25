@@ -405,6 +405,24 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
    - `gdbserver/configure` contains a legacy `*-android*)` pattern that disabled `Elf32_auxv_t` / `Elf64_auxv_t` detection. Renaming the pattern enables modern Bionic auxv detection.
    - `gdb/amd64-linux-nat.c` assertions (`FS < ELF_NGREG`, `GS < ELF_NGREG`) are guarded with `#ifndef __ANDROID__`.
 
+### Case Study 10: `ncurses` (Cross-Host Terminfo Layout & macOS APFS Compatibility)
+`ncurses` (`pkgs/libs/ncurses/default.nix`) provides terminal handling (`libncursesw.so`, `libpanelw.so`, `libmenuw.so`, `libformw.so`) and the bundled `share/terminfo` database for `htop`, `tmux`, `gdb`, `lldb`, `libedit`, and `readline`.
+
+1. **Host `tic` vs Target `libncursesw` `MIXEDCASE_FILENAMES` Mismatch**:
+   - `ncurses` encodes its terminfo subdirectory format strictly at compile time via `LEAF_FMT` (`ncurses/curses.priv.h`): `"./%c"` (single-letter directories such as `v/vt100`) when `MIXEDCASE_FILENAMES=1`, and `"./%02x"` (hex-encoded directories such as `76/vt100`) when `MIXEDCASE_FILENAMES=0`. Runtime lookup (`make_dir_filename` in `ncurses/tinfo/read_entry.c`) has no fallback between formats.
+   - When cross-compiling upstream nixpkgs's `ncurses` from macOS (`aarch64-darwin`) to Android (`*-unknown-linux-android`):
+     - Native `buildPackages.ncurses` probes macOS's case-insensitive APFS filesystem, detects `conftest == CONFTEST`, and compiles host `tic` with `MIXEDCASE_FILENAMES=0` (`76/vt100`).
+     - Cross-compiled target `libncursesw.so` skips the filesystem probe and matches `$target_alias` (`*-linux-android`), defaulting to `MIXEDCASE_FILENAMES=1` (`v/vt100`).
+     - During `make install.data`, `misc/run_tic.sh` invokes host `tic`, writing `share/terminfo/76/vt100`, while target `libncursesw.so` searches for `share/terminfo/v/vt100` — causing `htop` and other ncurses programs on Android to fail with `ncurses: cannot initialize terminal type ($TERM="vt100"); exiting`.
+2. **Why `--disable-mixed-case` (Hex Layout) Over `--enable-mixed-case`**:
+   - `misc/terminfo.src` contains 8 case-colliding top-level directories (`a`/`A`, `e`/`E`, `l`/`L`, `m`/`M`, `n`/`N`, `p`/`P`, `q`/`Q`, `x`/`X`) and 25 case-colliding terminal aliases (e.g., `Eterm`/`eterm`, `2621A`/`2621a`, `P12`/`p12`). Forcing `--enable-mixed-case` causes `tic` to abort on link collisions on case-insensitive APFS and cannot be stored in a Nix derivation output on standard macOS volumes.
+   - Conditioning `--disable-mixed-case` only on `stdenv.buildPlatform.isDarwin` would produce divergent Linux vs macOS archives and break on case-sensitive macOS volumes.
+   - **Resolution**: `pkgs/libs/ncurses/default.nix` owns the full `ncurses` build independently of nixpkgs, compiling a minimal native `ncurses-tic-native` (`buildTic`) from the exact same source tarball with `--disable-mixed-case --enable-symlinks` and passing `--disable-mixed-case` to target `ncurses`. Both `buildTic` and target `ncurses` assert in `installPhase`/`postInstall` that `MIXEDCASE_FILENAMES` is unset and that `$out/share/terminfo/76/vt100` exists (while `v/vt100` does not).
+3. **Bionic / LLD & Consumer Compatibility**:
+   - `LDFLAGS=-Wl,--undefined-version`: Required because LLVM `lld` 17+ defaults to `--no-undefined-version`, rejecting absent symbols referenced in `ncurses`'s version script.
+   - `cf_cv_type_of_bool=bool` with `#include <stdbool.h>` prepended to `include/curses.h.in`: Prevents `ncurses` from defining `bool` as `unsigned char`.
+   - Split `$out` / `$dev` outputs keep headers, `.pc` files, and `ncurses*-config` scripts out of Android runtime sysroots while shipping wide→non-wide (`libncurses.so`, `libtinfo.so`, `libpanel.so`, etc.) and `<ncursesw/*.h>` / `<ncurses/*.h>` compatibility symlinks.
+
 ---
 
 ## 6. Testing & Verifying Cross-Compiled Binaries
