@@ -16,13 +16,11 @@ jobs:
   macos-build:
     name: Build & Audit (${{ matrix.target }})
     runs-on: macos-latest
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         target: [aarch64-android, x86_64-android]
-
-    env:
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -91,6 +89,7 @@ jobs:
     needs: macos-build
     # Use ubuntu-22.04 instead of ubuntu-latest to avoid KVM nesting / boot timeout flakes on 24.04
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -112,7 +111,6 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          enable-hw-accel: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-metrics -no-snapshot-save -camera-back none
           script: ./scripts/ci-emulator-test.sh dist
