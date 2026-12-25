@@ -197,7 +197,7 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 - **Tier 1: Fast Smoke / Device Verification** (`.github/workflows/fast-smoke.yml` & `scripts/ci-fast-smoke-test.sh`):
   - Provides rapid canary verification (<3 minutes) by testing the core toolchain triad: `strace`, `elfutils`, and `python3` (covering Bionic syscalls/ptrace, multi-.so ELF/DWARF libraries, and dynamic C-extensions/FFI).
   - Executes target static ELF checks (`check-elf-x86_64-android-*`).
-  - Boots a single Android API 34 x86_64 emulator instance (`ubuntu-22.04` with KVM), deploys all three packages, and invokes the test orchestrator (`tests/run-device-tests.sh --tools strace,elfutils,python3`).
+  - Boots a single Android API 34 x86_64 emulator instance (`ubuntu-24.04` with KVM), deploys all three packages, and invokes the test orchestrator (`tests/run-device-tests.sh --tools strace,elfutils,python3`).
 
 - **Tier 2: Full Matrix Build & Sysroot Integration** (`.github/workflows/ci.yml` & `scripts/ci-emulator-test.sh`):
   - Runs per commit and pull request on `x86_64-linux` across both Android target ABIs (`aarch64-android`, `x86_64-android`), avoiding GitHub Actions macOS runner capacity bottlenecks on PRs and release publishing.
@@ -215,7 +215,7 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 - **Nightly / macOS Matrix Build & Integration Test** (`.github/workflows/macos-nightly.yml`):
   - Scheduled nightly at `03:53 UTC` (`53 3 * * *`) and manually triggerable via `workflow_dispatch` so `aarch64-darwin` builds do not contend for limited GitHub Actions macOS runner capacity on every commit.
   - Consolidates `verify-flags`, `scripts/list-deps.sh`, and full `aarch64-darwin` ELF verification checks into one parallel job per target ABI (`aarch64-android`, `x86_64-android`), minimizing macOS runner allocation while keeping the `aarch64-darwin` Cachix binary cache warm.
-  - Packages `sysroot-x86_64.tar.gz` and `bpftrace-static-x86_64.tar.gz` on `macos-latest` and runs the full Android 14 emulator integration suite (`scripts/ci-emulator-test.sh`) downstream on `ubuntu-22.04` (KVM) to verify macOS-compiled binaries end-to-end.
+  - Packages `sysroot-x86_64.tar.gz` and `bpftrace-static-x86_64.tar.gz` on `macos-latest` and runs the full Android 14 emulator integration suite (`scripts/ci-emulator-test.sh`) downstream on `ubuntu-24.04` (KVM) to verify macOS-compiled binaries end-to-end.
 
 ### Phased Binary Caching
 - **Design for Cacheability**: The architecture guarantees deterministic store paths and pure derivations, ensuring out-of-the-box compatibility with any Nix binary cache.
