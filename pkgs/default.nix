@@ -29,7 +29,7 @@ targetPkgs.lib.makeScope targetPkgs.newScope (self: {
   expat = targetPkgs.expat;
   gmp = targetPkgs.gmp;
   mpfr = targetPkgs.mpfr;
-  ncurses = targetPkgs.ncurses;
+  ncurses = self.callPackage ./libs/ncurses { };
 
   # Build Support Utilities
   verify-flags = self.callPackage ./build-support/verify-flags { };
