@@ -165,8 +165,7 @@ jobs:
   emulator-test-x86_64:
     name: Sysroot & eBPF Suite (Android 14 x86_64)
     needs: matrix-build
-    # Use ubuntu-22.04 instead of ubuntu-latest to avoid KVM nesting / boot timeout flakes on 24.04
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout repository

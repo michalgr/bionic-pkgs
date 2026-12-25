@@ -17,7 +17,7 @@ concurrency:
 jobs:
   fast-smoke:
     name: Fast Smoke Canary Suite (Android 14 x86_64)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
