@@ -20,8 +20,6 @@ let
       "-mtls-dialect=gnu"
     ];
     ldflags = [
-      # Library search path for Bionic libc and linker script stubs
-      "-L${final.bionic.out}/lib"
       "-rpath"
       "\\$ORIGIN/../lib"
       # Android 15+ 16 KB memory page alignment for ELF LOAD segments
