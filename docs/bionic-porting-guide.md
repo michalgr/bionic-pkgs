@@ -94,7 +94,7 @@ Rather than requiring every derivation to set repetitive compilation flags manua
 
 All target derivations built with `stdenv.mkDerivation` automatically receive:
 - **`NIX_CFLAGS_COMPILE`**: `-nostdlibinc -fno-emulated-tls -D__BIONIC_NO_PAGE_SIZE_MACRO` (plus `-mtls-dialect=gnu` on x86_64)
-- **`NIX_LDFLAGS`**: `-L${final.bionic.out}/lib -z max-page-size=16384 -z common-page-size=16384`
+- **`NIX_LDFLAGS`**: `-rpath \$ORIGIN/../lib -z max-page-size=16384 -z common-page-size=16384` (`-L${bionic.out}/lib` is supplied automatically by Nixpkgs' `bintools-wrapper` via `nix-support/libc-ldflags`)
 
 ### Toolchain Role Isolation & Wrapper Hygiene
 Nixpkgs cross-compilation uses role-based suffixing in CC wrappers to maintain clear separation between host and target build flags:
