@@ -13,15 +13,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  macos-build:
-    name: Build & Audit (${{ matrix.target }})
+  macos-build-aarch64-android:
+    name: Build & Audit (aarch64-android)
     runs-on: macos-latest
     timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-android, x86_64-android]
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -41,42 +36,42 @@ jobs:
           name: bionic-pkgs
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
 
-      - name: Inspect & Verify Toolchain Flags
-        run: |
-          nix build .#${{ matrix.target }}.verify-flags
-          cat ./result/flags.log
+      - name: Build, Audit & Warm Cachix (aarch64-android)
+        uses: ./.github/actions/build-android-target
+        with:
+          target: aarch64-android
+          run-audit: 'true'
 
-      - name: Audit Dependency Graph & List Projects
-        run: |
-          bash scripts/list-deps.sh "${{ matrix.target }}"
+  macos-build-x86_64-android:
+    name: Build & Audit (x86_64-android)
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-      - name: Build ELF Verification Checks
-        run: |
-          system=$(nix eval --raw --impure --expr 'builtins.currentSystem')
-          checks=$(nix eval --raw ".#checks.${system}" --apply "checks: builtins.concatStringsSep \" \" (builtins.map (name: \".#checks.${system}.\${name}\") (builtins.filter (name: !(builtins.isNull (builtins.match \".*${{ matrix.target }}.*\" name))) (builtins.attrNames checks)))")
-          if [ -n "$checks" ]; then
-            echo "Building checks for target ${{ matrix.target }}: $checks"
-            read -ra check_args <<< "$checks"
-            nix build "${check_args[@]}" --print-build-logs
-          else
-            echo "No checks found for target ${{ matrix.target }}"
-          fi
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
 
-      - name: Package Sysroot & bpftrace Archives (x86_64-android)
-        if: matrix.target == 'x86_64-android'
-        run: |
-          echo "Building sysroot and bpftrace-static archive for x86_64-android (x86_64)..."
-          nix build .#x86_64-android-sysroot --out-link result-sysroot --print-build-logs
-          nix build .#x86_64-android-bpftrace-static-archive --out-link result-bpftrace --print-build-logs
+      - name: Setup Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+          use-gha-cache: true
 
-          mkdir -p dist
-          cp result-sysroot/sysroot-x86_64.tar.gz dist/
-          cp result-bpftrace/bpftrace-static-x86_64.tar.gz dist/
+      - name: Setup Cachix (if secret configured)
+        uses: cachix/cachix-action@v18
+        with:
+          name: bionic-pkgs
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
 
-          ls -lh dist/
+      - name: Build, Audit & Package (x86_64-android)
+        uses: ./.github/actions/build-android-target
+        with:
+          target: x86_64-android
+          run-audit: 'true'
 
       - name: Upload Target Archives (x86_64-android)
-        if: matrix.target == 'x86_64-android'
         uses: actions/upload-artifact@v7
         with:
           name: macos-archives-x86_64-android
@@ -86,7 +81,7 @@ jobs:
 
   emulator-test-x86_64:
     name: Sysroot & eBPF Suite — macOS Build (Android 15 x86_64)
-    needs: macos-build
+    needs: macos-build-x86_64-android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

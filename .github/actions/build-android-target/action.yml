@@ -1,0 +1,74 @@
+name: Build & Package Android Target
+description: Run optional toolchain/dependency audit, build ELF verification checks, and package sysroot and bpftrace-static archives for an Android target.
+
+inputs:
+  target:
+    description: Android target platform (aarch64-android or x86_64-android)
+    required: true
+  run-audit:
+    description: Run toolchain flag verification and dependency audit before ELF checks
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Inspect & Verify Toolchain Flags
+      if: inputs.run-audit == 'true'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        nix build ".#${TARGET}.verify-flags"
+        cat ./result/flags.log
+
+    - name: Audit Dependency Graph & List Projects
+      if: inputs.run-audit == 'true'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        bash scripts/list-deps.sh "${TARGET}"
+
+    - name: Build ELF Verification Checks
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        system=$(nix eval --raw --impure --expr 'builtins.currentSystem')
+        checks=$(nix eval --raw ".#checks.${system}" --apply "checks: builtins.concatStringsSep \" \" (builtins.map (name: \".#checks.${system}.\${name}\") (builtins.filter (name: !(builtins.isNull (builtins.match \".*${TARGET}.*\" name))) (builtins.attrNames checks)))")
+        if [ -n "$checks" ]; then
+          echo "Building checks for target ${TARGET}: $checks"
+          read -ra check_args <<< "$checks"
+          nix build "${check_args[@]}" --print-build-logs
+        else
+          echo "No checks found for target ${TARGET}"
+        fi
+
+    - name: Package Sysroot & bpftrace Archives
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        case "${TARGET}" in
+          aarch64-android)
+            arch="aarch64"
+            ;;
+          x86_64-android)
+            arch="x86_64"
+            ;;
+          *)
+            echo "::error::Unsupported Android target: ${TARGET} (expected aarch64-android or x86_64-android)" >&2
+            exit 1
+            ;;
+        esac
+
+        echo "Building sysroot and bpftrace-static archive for ${TARGET} (${arch})..."
+        nix build ".#${TARGET}-sysroot" --out-link result-sysroot --print-build-logs
+        nix build ".#${TARGET}-bpftrace-static-archive" --out-link result-bpftrace --print-build-logs
+
+        mkdir -p dist
+        cp "result-sysroot/sysroot-${arch}.tar.gz" dist/
+        cp "result-bpftrace/bpftrace-static-${arch}.tar.gz" dist/
+
+        ls -lh dist/
