@@ -1,0 +1,48 @@
+Subject: [PATCH] handle partial writes, EINTR, and EAGAIN in __cons_write_ll
+
+On Unix/Android, __cons_write() flushes console output in 64 KiB buckets via
+__cons_write_ll() -> rz_xwrite(I.fdout, buf, len), which issues a single
+unretried write() syscall and ignores short writes, EINTR, and EAGAIN.
+When streaming large outputs over Android adbd pipes or PTYs, a partial
+write or transient EINTR/EAGAIN silently drops the remainder of the bucket.
+
+Loop until the full buffer is written, retrying on EINTR and waiting for
+POLLOUT on EAGAIN/EWOULDBLOCK before continuing.
+
+--- a/librz/cons/cons.c
++++ b/librz/cons/cons.c
+@@ -10,6 +10,10 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <stdlib.h>
+ #include <stdarg.h>
++#if !__WINDOWS__
++#include <errno.h>
++#include <poll.h>
++#endif
+ 
+ #define COUNT_LINES 1
+@@ -175,7 +179,22 @@
+ #else
+ 	if (I.fdout < 1) {
+ 		I.fdout = 1;
+ 	}
+-	rz_xwrite(I.fdout, buf, len);
++	size_t written = 0;
++	while (len > 0 && written < (size_t)len) {
++		ssize_t ret = write(I.fdout, buf + written, (size_t)len - written);
++		if (ret > 0) {
++			written += (size_t)ret;
++		} else if (ret < 0 && errno == EINTR) {
++			continue;
++		} else if (ret < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
++			struct pollfd pfd = { .fd = I.fdout, .events = POLLOUT };
++			if (poll(&pfd, 1, -1) < 0 && errno != EINTR) {
++				break;
++			}
++		} else {
++			break;
++		}
++	}
+ #endif
+ }

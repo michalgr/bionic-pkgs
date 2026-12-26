@@ -91,7 +91,10 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   patches = [
+    # Disable shm_open/ashmem/SysV IPC io_shm backend unsupported on Android 14+
     ./disable-io-shm-on-android.patch
+    # Loop on short writes / EINTR / EAGAIN when flushing large stdout buffers over adbd pipes
+    ./fix-cons-write-all.patch
   ];
 
   meta = {

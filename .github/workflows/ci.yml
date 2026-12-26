@@ -187,6 +187,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_6
+          ram-size: 3072M
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-metrics -no-snapshot-save -camera-back none

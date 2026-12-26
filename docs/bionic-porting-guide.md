@@ -285,6 +285,10 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 6. **Host Header Isolation (`-nostdlibinc`) & C23 `<stdbit.h>` Collision**:
    - The bundled `Zydis` subproject detects C23 `<stdbit.h>`, which leaked host glibc `/usr/include/stdbit.h` on modern build hosts and failed on missing `<bits/endian.h>`.
    - Globally injecting `-nostdlibinc` in `bionicFlags` restricts Clang to Bionic headers while preserving compiler builtins, ensuring hermetic cross-compilation.
+7. **Reliable Console Output Flushing over ADB Pipes/PTYs (`fix-cons-write-all.patch`)**:
+   - Upstream `librz/cons/cons.c` (`__cons_write_ll`) flushes buffered output in 64 KiB chunks via a single `rz_xwrite()` (`write(2)`) call without checking for partial writes, `EINTR`, or `EAGAIN`/`EWOULDBLOCK`.
+   - When streaming large command outputs (e.g. `afl` on large unstripped binaries) over Android `adbd` pipes or PTYs, any short write or transient signal/backpressure silently drops remaining output.
+   - We apply `fix-cons-write-all.patch` to loop until all bytes are written, retrying `EINTR` and waiting on `poll(POLLOUT)` for `EAGAIN`/`EWOULDBLOCK`.
 
 ### Case Study 6: `bcc` (BPF Compiler Collection & Target LLVM/Clang)
 `bcc` provides dynamic kernel tracing, BPF C++ frontends, Python bindings, and introspection utilities (`bps`).

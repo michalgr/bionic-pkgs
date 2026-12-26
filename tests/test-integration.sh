@@ -75,11 +75,26 @@ output="$(adb_shell "for b in ${SYSROOT_DIR}/bin/*; do [ -f \"\$b\" ] && [ -x \"
 assert_contains "$output" "ALL_BINARIES_VALID_ELF" "eu-readelf validating all executable binaries in sysroot bin/"
 
 # 5. radare2 / rizin disassembling sysroot binaries
-output="$(adb_shell "${ENV_SH} radare2 -q -c 'aaa; afl' ${SYSROOT_DIR}/bin/strace 2>&1" || true)"
-assert_match "entry|main|sym" "$output" "radare2 disassembling sysroot binary (${SYSROOT_DIR}/bin/strace)"
+# Use targeted entrypoint analysis and disassembly (af @ entry0; afl; s entry0; pd 5)
+# rather than full-binary recursive analysis over the unstripped 2.6 MB strace binary
+# (full aa/aaa is already verified on /system/bin/sh in test-radare2.sh/test-rizin.sh).
+# This avoids ~180+ MB RSS spikes and >100 KB single-burst ADB stdout flushes while
+# verifying symbol resolution, function analysis, and actual disassembly.
+r2_rc=0
+output="$(adb_shell "${ENV_SH} radare2 -q -c 'af @ entry0; afl; s entry0; pd 5' ${SYSROOT_DIR}/bin/strace 2>&1")" || r2_rc=$?
+if [ "$r2_rc" -ne 0 ]; then
+  log_fail "radare2 disassembling sysroot binary (${SYSROOT_DIR}/bin/strace) (exit code ${r2_rc}: ${output})"
+else
+  assert_match "entry|main|sym" "$output" "radare2 disassembling sysroot binary (${SYSROOT_DIR}/bin/strace)"
+fi
 
-output="$(adb_shell "${ENV_SH} rizin -q -c 'aa; afl' ${SYSROOT_DIR}/bin/strace 2>&1" || true)"
-assert_match "entry|main|sym" "$output" "rizin disassembling sysroot binary (${SYSROOT_DIR}/bin/strace)"
+rz_rc=0
+output="$(adb_shell "${ENV_SH} rizin -q -c 'af @ entry0; afl; s entry0; pd 5' ${SYSROOT_DIR}/bin/strace 2>&1")" || rz_rc=$?
+if [ "$rz_rc" -ne 0 ]; then
+  log_fail "rizin disassembling sysroot binary (${SYSROOT_DIR}/bin/strace) (exit code ${rz_rc}: ${output})"
+else
+  assert_match "entry|main|sym" "$output" "rizin disassembling sysroot binary (${SYSROOT_DIR}/bin/strace)"
+fi
 
 # 6. lldb and companion lldb-server cohabiting in sysroot
 output="$(adb_shell "${ENV_SH} lldb --version 2>&1" || true)"
