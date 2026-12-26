@@ -73,28 +73,27 @@ assert_contains "$output" "BCC_VERSION:" "Python BCC module import and version c
 output="$(adb_shell "${ENV_SH} execsnoop -h 2>&1" || true)"
 assert_match "execsnoop|USAGE|options|Trace" "$output" "BCC standalone tool help verification (execsnoop -h)"
 
-# 4. BPF C program compilation and execution using bcc.BPF
+# 4. BPF C program compilation and kernel loading using bcc.BPF
 bcc_test_code="
-import sys
 from bcc import BPF
-prog = 'int hello(void *ctx) { return 0; }'
-try:
-    b = BPF(text=prog)
-    print('BCC_C_COMPILE_OK')
-except Exception as e:
-    print('BCC_COMPILE_ERR:', e)
+prog = '''
+BPF_ARRAY(counts, u64, 1);
+int hello(void *ctx) {
+    int key = 0;
+    u64 *val = counts.lookup(&key);
+    if (val) {
+        (*val)++;
+    }
+    return 0;
+}
+'''
+b = BPF(text=prog)
+fn = b.load_func('hello', BPF.KPROBE)
+assert fn.fd >= 0, f'invalid bpf prog fd: {fn.fd}'
+print('BCC_C_COMPILE_OK')
 "
 
 output="$(adb_shell "${ENV_SH} python3 -c \"${bcc_test_code}\" 2>&1" || true)"
-
-if [[ "$output" == *"BCC_C_COMPILE_OK"* ]]; then
-  log_pass "BCC C program compilation and execution (bcc.BPF)"
-else
-  if [[ "$output" == *"BCC_COMPILE_ERR"* ]] || [[ "$output" == *"Operation not permitted"* ]] || [[ "$output" == *"Permission denied"* ]] || [[ "$output" == *"linux/bpf.h"* ]] || [[ "$output" == *"KERNEL"* ]] || [[ "$output" == *"capability"* ]] || [[ "$output" == *"Unable to find kernel headers"* ]]; then
-    skip_test "BCC C program compilation and execution" "Kernel lacks required BPF/tracefs features or headers: ${output}"
-  else
-    log_fail "BCC C program compilation failed: ${output}"
-  fi
-fi
+assert_contains "$output" "BCC_C_COMPILE_OK" "BCC C program compilation and kernel loading (bcc.BPF)"
 
 print_summary

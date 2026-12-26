@@ -181,7 +181,7 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 - **`rizin`**: Version check, architecture-aware `rz-asm` assembly, `rz-bin` format inspection, headless analysis (`aa; afl`), entrypoint disassembly (`pdf`), and `rz-hash` SHA-256 inspection.
 - **`elfutils`**: Header inspection (`eu-readelf -h`), section headers (`-S`), dynamic entries/runpaths (`-d`), dynamic symbol extraction (`eu-nm -D`), and segment sizes (`eu-size`).
 - **`bpftrace`**: Version check, environment info (`--info`), syscount help, userspace BPF probes, and kernel tracepoint probes with graceful `SKIP` if kernel tracepoints/tracefs are unavailable. Supports both static (`bpftrace-static`) and dynamic sysroot installations.
-- **`bcc`**: Introspection utility (`bps`), Python `bcc` module import/version check, standalone tool help (`execsnoop -h`), and BPF C program compilation/execution (`bcc.BPF`) with graceful `SKIP` on missing kernel BPF features.
+- **`bcc`**: Introspection utility (`bps`), Python `bcc` module import/version check, standalone tool help (`execsnoop -h`), and strict BPF C program compilation (with a `BPF_ARRAY` map) and kernel loading (`load_func(..., BPF.KPROBE)`).
 - **`lldb`**: Version check for `lldb` CLI and companion `lldb-server`, batch execution/process tracing (`--batch`), target image inspection (`target create` / `image list`), breakpoint setting (`breakpoint set -n main`), and control flow.
 
 ### Integration Suite & Master Orchestrator (`tests/`)
