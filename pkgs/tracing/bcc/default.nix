@@ -56,6 +56,15 @@ stdenv.mkDerivation (
             --replace-fail 'set(CLANG_SEARCH "/opt/local/llvm/lib;''${LLVM_LIBRARY_DIRS}")' 'set(CLANG_SEARCH "${libclang}/lib")' \
             --replace-fail 'include_directories("''${DIR}/../tools/clang/include")' 'include_directories("${libclang}/include")'
 
+          # Android has no /tmp; redirect hardcoded temp paths to /data/local/tmp so
+          # kheaders extraction and vDSO temp files succeed even when TMPDIR is unset.
+          substituteInPlace src/cc/frontends/clang/kbuild_helper.cc \
+            --replace-fail 'return "/tmp";' 'return "/data/local/tmp";'
+          substituteInPlace src/cc/frontends/clang/kbuild_helper.h \
+            --replace-fail 'prefix = "/tmp/bcc-"' 'prefix = "/data/local/tmp/bcc-"'
+          substituteInPlace src/cc/bcc_elf.c \
+            --replace-fail '"/tmp/bcc_%d_vdso_image_XXXXXX"' '"/data/local/tmp/bcc_%d_vdso_image_XXXXXX"'
+
           substituteInPlace introspection/bps.c \
             --replace-warn "bzero(&prog_info, sizeof(prog_info));" "memset(&prog_info, 0, sizeof(prog_info));"
           substituteInPlace src/cc/libbcc.pc.in \
@@ -75,6 +84,7 @@ stdenv.mkDerivation (
     cmakeFlags = [
       "-DLLVM_DIR=${libllvm}/lib/cmake/llvm"
       (lib.cmakeFeature "REVISION" finalAttrs.version)
+      (lib.cmakeFeature "BCC_PROG_TAG_DIR" "/data/local/tmp/bcc")
       (lib.cmakeBool "ENABLE_USDT" true)
       (lib.cmakeBool "ENABLE_CPP_API" true)
       (lib.cmakeBool "CMAKE_USE_LIBBPF_PACKAGE" true)
