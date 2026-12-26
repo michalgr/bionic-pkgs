@@ -6,23 +6,43 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      tools:
+        description: 'Comma-separated tool names matching push-x86_64-android-<tool> and tests/tools/test-<tool>.sh'
+        required: false
+        default: 'strace,elfutils,python3'
+        type: string
+      api_level:
+        description: 'Android emulator API level (34 = Android 14 min ABI, 35 = Android 15 / GKI 6.6 eBPF)'
+        required: false
+        default: '34'
+        type: choice
+        options:
+          - '34'
+          - '35'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'ci' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   fast-smoke:
-    name: Fast Smoke Canary Suite (Android 14 x86_64)
+    name: Fast Smoke Canary Suite (Android ${{ (inputs.api_level || '34') == '35' && '15' || '14' }} x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      FAST_SMOKE_TOOLS: ${{ inputs.tools || 'strace,elfutils,python3' }}
+      FAST_SMOKE_API_LEVEL: ${{ inputs.api_level || '34' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Validate Fast Smoke Inputs
+        run: ./scripts/ci-fast-smoke-test.sh --validate-only
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
@@ -39,21 +59,16 @@ jobs:
           name: bionic-pkgs
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
 
-      - name: Build Fast Smoke Static ELF Checks
-        run: |
-          system=$(nix eval --raw --impure --expr 'builtins.currentSystem')
-          nix build \
-            ".#checks.${system}.check-elf-x86_64-android-strace" \
-            ".#checks.${system}.check-elf-x86_64-android-elfutils" \
-            ".#checks.${system}.check-elf-x86_64-android-python3"
+      - name: Validate & Pre-Build Fast Smoke Checks and Push Apps
+        run: ./scripts/ci-fast-smoke-test.sh --prebuild-only
 
       - name: Enable KVM permissions
         run: sudo chmod 666 /dev/kvm
 
-      - name: Run Fast Smoke Emulator Test
+      - name: Run Fast Smoke Emulator Test (API ${{ inputs.api_level || '34' }})
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.api_level || '34' }}
           target: default
           arch: x86_64
           profile: pixel_6
