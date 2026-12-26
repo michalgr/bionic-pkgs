@@ -15,51 +15,51 @@ This document outlines the phased development roadmap for `bionic-pkgs`.
 
 ## 🛠 Phase 2: Initial Core Tooling (Diagnostics, Reversing & Python)
 Port, patch, and verify initial priority packages for `aarch64-android` (`arm64-v8a`) and `x86_64-android`:
-- [x] **`pkgs/diagnostics/` (System Diagnostics & Tracing)**:
-  - [x] `pkgs/diagnostics/strace`: Full syscall decoding, MPERS support, and verified live on Android devices.
-- [x] **`pkgs/runtime/` & `pkgs/libs/` (Python 3 Runtime & Shared Libraries)**:
-  - [x] `pkgs/runtime/python3`: Standalone minimal CLI runtime for Android.
-  - [x] `pkgs/libs/libffi`: Cross-compiled for Bionic to support Python `ctypes` (essential for dynamic C library interaction and memory inspection without APK wrappers).
+- [x] **`pkgs/android/diagnostics/` (System Diagnostics & Tracing)**:
+  - [x] `pkgs/android/diagnostics/strace`: Full syscall decoding, MPERS support, and verified live on Android devices.
+- [x] **`pkgs/android/runtime/` & `pkgs/android/libs/` (Python 3 Runtime & Shared Libraries)**:
+  - [x] `pkgs/android/runtime/python3`: Standalone minimal CLI runtime for Android.
+  - [x] `pkgs/android/libs/libffi`: Cross-compiled for Bionic to support Python `ctypes` (essential for dynamic C library interaction and memory inspection without APK wrappers).
   - [x] `lib/sysroot`: Unified Android / API 34 Bionic libc & NDK r27 sysroot with built-in shims and platform stubs (`libz.so`, `liblog.so`, `libandroid.so`, etc.).
-  - [x] `pkgs/libs/xz`: Cross-compiled XZ Utils compression library (`liblzma`) and CLI tools (`xz`, `unxz`, `xzcat`, `lzma`) for Android.
-  - [x] `pkgs/libs/zstd`: Cross-compiled Zstandard compression library (`libzstd`) and CLI tools (`zstd`, `unzstd`, `zstdcat`, `zstdmt`) for Android.
-  - [x] `pkgs/libs/bzip2`: Cross-compiled bzip2 compression library (`libbz2`) and CLI tools (`bzip2`, `bunzip2`, `bzcat`) for Android.
-  - [x] `pkgs/libs/readline`: Cross-compiled GNU Readline library for Android (Bionic).
-  - [x] Supporting optional libraries: `pkgs/libs/openssl`.
-  - [x] `pkgs/libs/libevent`: Event notification library for tmux.
-  - [x] `pkgs/libs/pcre2`: Perl-compatible regular expressions library.
-  - [x] `pkgs/libs/oniguruma`: Regular expression library for jq.
-  - [x] `pkgs/libs/elfutils`: Minimalistic ELF manipulation (`libelf`, `eu-readelf`, `eu-nm`, `eu-strip`, etc.) and DWARF debugging (`libdw`, `libasm`) suite.
-- [x] **`pkgs/reversing/` (Disassembly & Binary Analysis)**:
-  - [x] `pkgs/reversing/radare2`: Standalone binary analysis framework.
-  - [x] `pkgs/reversing/rizin`: Reverse engineering framework and command-line disassembler.
-- [x] **`pkgs/core/` (Core Unix CLI Utilities)**:
-  - [x] `pkgs/core/htop`: Interactive terminal process viewer cross-compiled for Android Bionic.
-  - [x] `pkgs/core/socat`: Multipurpose relay tool for Android IPC, UNIX domain sockets, and TCP/UDP forwarding.
-  - [x] `pkgs/core/curl`: Cross-compiled cURL with OpenSSL 3 TLS and Zstandard support for Android.
-  - [x] `pkgs/core/tmux`: Terminal multiplexer with multi-pane session persistence (with `pkgs/libs/libevent`).
-  - [x] `pkgs/core/jq`: Command-line JSON processor with Oniguruma (`pkgs/libs/oniguruma`) regex support for Android.
+  - [x] `pkgs/android/libs/xz`: Cross-compiled XZ Utils compression library (`liblzma`) and CLI tools (`xz`, `unxz`, `xzcat`, `lzma`) for Android.
+  - [x] `pkgs/android/libs/zstd`: Cross-compiled Zstandard compression library (`libzstd`) and CLI tools (`zstd`, `unzstd`, `zstdcat`, `zstdmt`) for Android.
+  - [x] `pkgs/android/libs/bzip2`: Cross-compiled bzip2 compression library (`libbz2`) and CLI tools (`bzip2`, `bunzip2`, `bzcat`) for Android.
+  - [x] `pkgs/android/libs/readline`: Cross-compiled GNU Readline library for Android (Bionic).
+  - [x] Supporting optional libraries: `pkgs/android/libs/openssl`.
+  - [x] `pkgs/android/libs/libevent`: Event notification library for tmux.
+  - [x] `pkgs/android/libs/pcre2`: Perl-compatible regular expressions library.
+  - [x] `pkgs/android/libs/oniguruma`: Regular expression library for jq.
+  - [x] `pkgs/android/libs/elfutils`: Minimalistic ELF manipulation (`libelf`, `eu-readelf`, `eu-nm`, `eu-strip`, etc.) and DWARF debugging (`libdw`, `libasm`) suite.
+- [x] **`pkgs/android/reversing/` (Disassembly & Binary Analysis)**:
+  - [x] `pkgs/android/reversing/radare2`: Standalone binary analysis framework.
+  - [x] `pkgs/android/reversing/rizin`: Reverse engineering framework and command-line disassembler.
+- [x] **`pkgs/android/core/` (Core Unix CLI Utilities)**:
+  - [x] `pkgs/android/core/htop`: Interactive terminal process viewer cross-compiled for Android Bionic.
+  - [x] `pkgs/android/core/socat`: Multipurpose relay tool for Android IPC, UNIX domain sockets, and TCP/UDP forwarding.
+  - [x] `pkgs/android/core/curl`: Cross-compiled cURL with OpenSSL 3 TLS and Zstandard support for Android.
+  - [x] `pkgs/android/core/tmux`: Terminal multiplexer with multi-pane session persistence (with `pkgs/android/libs/libevent`).
+  - [x] `pkgs/android/core/jq`: Command-line JSON processor with Oniguruma (`pkgs/android/libs/oniguruma`) regex support for Android.
 
 ---
 
 ## 🔬 Phase 3: eBPF Tracing & Advanced Debuggers
-- [x] **`pkgs/tracing/` & Kernel Diagnostics**:
-  - [x] `pkgs/tracing/bcc`: BPF Compiler Collection.
-  - [x] `pkgs/tracing/bpftrace`: High-level kernel dynamic tracing language and runtime.
-  - [x] `pkgs/tracing/libbpf`: Core BPF object loader library.
-- [x] **`pkgs/diagnostics/` (Debuggers)**:
-  - [x] `pkgs/diagnostics/gdb`: GDB & `gdbserver` cross-compiled for Bionic with Python 3 scripting support.
-  - [x] `pkgs/diagnostics/lldb`: LLVM native target debugger & `lldb-server`.
+- [x] **`pkgs/android/tracing/` & Kernel Diagnostics**:
+  - [x] `pkgs/android/tracing/bcc`: BPF Compiler Collection.
+  - [x] `pkgs/android/tracing/bpftrace`: High-level kernel dynamic tracing language and runtime.
+  - [x] `pkgs/android/tracing/libbpf`: Core BPF object loader library.
+- [x] **`pkgs/android/diagnostics/` (Debuggers)**:
+  - [x] `pkgs/android/diagnostics/gdb`: GDB & `gdbserver` cross-compiled for Bionic with Python 3 scripting support.
+  - [x] `pkgs/android/diagnostics/lldb`: LLVM native target debugger & `lldb-server`.
 
 ---
 
 ## ⚡ Phase 4: Extended Tools & Legacy 32-bit ABI Support
 - [ ] Legacy 32-bit Android ABI support (`armv7a-android`, `i686-android`) via custom Bionic sysroot bootstrap.
 - [x] Port additional diagnostic & networking utilities:
-  - [x] `pkgs/diagnostics/tcpdump`: Network packet analyzer and live capture suite (with `pkgs/libs/libpcap`).
-  - [x] `pkgs/diagnostics/lsof`: Full list open files utility with socket & IPC tracking.
-  - [x] `pkgs/diagnostics/nmap`: Network discovery, port scanning, Ncat, and Nping suite.
-  - [x] `pkgs/diagnostics/iperf3`: Active network bandwidth and throughput measurement tool.
+  - [x] `pkgs/android/diagnostics/tcpdump`: Network packet analyzer and live capture suite (with `pkgs/android/libs/libpcap`).
+  - [x] `pkgs/android/diagnostics/lsof`: Full list open files utility with socket & IPC tracking.
+  - [x] `pkgs/android/diagnostics/nmap`: Network discovery, port scanning, Ncat, and Nping suite.
+  - [x] `pkgs/android/diagnostics/iperf3`: Active network bandwidth and throughput measurement tool.
 
 ---
 

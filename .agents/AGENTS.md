@@ -8,7 +8,7 @@ Welcome AI Agent! You are working on `bionic-pkgs`, a Nix Flake project designed
 
 - `flake.nix`: Main Flake entrypoint exposing matrix packages, devShells, apps, and checks.
 - `lib/`: Nix library helpers for generating matrix outputs and Bionic stdenv compatibility overlays.
-- `pkgs/`: Package derivations grouped logically (`pkgs/diagnostics/`, `pkgs/tracing/`, `pkgs/reversing/`, `pkgs/runtime/`, `pkgs/core/`, `pkgs/libs/`).
+- `pkgs/`: Separated into `pkgs/sources/` (shared upstream tarballs), `pkgs/build/` (native build-machine tools and host builders, exposed under `legacyPackages.<system>.build`), and `pkgs/android/` (Android target derivations grouped into `diagnostics/`, `tracing/`, `reversing/`, `runtime/`, `core/`, `libs/`, `build-support/`, and `bundles/`).
 - `docs/`: System documentation (`architecture.md`, `roadmap.md`, `bionic-porting-guide.md`).
 
 ### Nix Code Formatting Guidelines

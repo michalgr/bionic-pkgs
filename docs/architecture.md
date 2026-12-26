@@ -101,16 +101,26 @@ bionic-pkgs/
 │   ├── test-integration.sh   # Cross-tool cohabitation integration test suite
 │   └── run-device-tests.sh   # Master test orchestrator
 ├── pkgs/
-│   ├── default.nix
-│   ├── build-support/   # Verification hooks and archive builders (make-archive, runtime-archive)
-│   ├── bundles/         # Aggregated sysroot and static tool archive derivations
-│   ├── diagnostics/     # Debuggers, syscall monitors, crash dump tools (strace, gdb, lldb)
-│   ├── tracing/         # eBPF tools, kernel probes, performance analyzers (bcc, bpftrace)
-│   ├── reversing/       # Disassemblers, binary analysis tools (radare2, rizin)
-│   ├── runtime/         # Interpreters, language engines (python3)
-│   ├── core/            # Core system utilities (tree, file, tmux, bash)
-│   └── libs/            # Shared libraries, polyfills (bionic, libffi, elfutils, libbpf)
+│   ├── default.nix          # Package-set coordinator (mkSources, mkBuildPkgs, mkAndroidPkgs)
+│   ├── sources/             # Platform-independent upstream tarballs shared across scopes (llvm, ncurses)
+│   ├── build/               # Native build-machine tools & host builders (llvm-tblgen, ncurses-tic, make-archive)
+│   └── android/             # Android (Bionic libc) target packages, diagnostics & bundles
+│       ├── default.nix
+│       ├── build-support/   # Target-aware helpers (runtime-archive, verify-flags)
+│       ├── bundles/         # Aggregated sysroot and static tool archive derivations
+│       ├── diagnostics/     # Debuggers, syscall monitors, crash dump tools (strace, gdb, lldb)
+│       ├── tracing/         # eBPF tools, kernel probes, performance analyzers (bcc, bpftrace)
+│       ├── reversing/       # Disassemblers, binary analysis tools (radare2, rizin)
+│       ├── runtime/         # Interpreters, language engines (python3)
+│       ├── core/            # Core system utilities (curl, htop, jq, socat, tmux)
+│       └── libs/            # Shared libraries, polyfills (libffi, elfutils, ncurses, llvm)
 ```
+
+### Build-Machine vs. Android-Target Scope Separation
+`pkgs/` enforces a strict split between derivations that run on the build machine and derivations targeting Android:
+- **`pkgs/sources/` (`mkSources`)**: Pure `fetchurl` source metadata shared across build-machine and Android derivations (e.g. LLVM and ncurses) so versions and hashes stay in one place without leaking into package outputs.
+- **`pkgs/build/` (`mkBuildPkgs`)**: Evaluated once per host system against native `hostPkgs` / `buildPackages`. Houses custom native code generators (`llvm-tblgen`, `ncurses-tic`) and host-only builders (`make-archive` using `stdenvNoCC`). Exposed once per host under `legacyPackages.${system}.build.<name>` and never duplicated across Android targets or fed to `check-elf`.
+- **`pkgs/android/` (`mkAndroidPkgs`)**: Evaluated per Android target against cross `targetPkgs`, receiving `bionicBuild` and `sources` via `targetPkgs.newScope` (so neither leaks as an exported attribute). Android derivations reference custom build-machine tools explicitly via `bionicBuild.<tool>`, preventing cross-scope shadowing (e.g., `make-archive` always uses native `zstd` rather than Android `zstd`). Target-aware helpers that inspect the cross toolchain or target closures (`verify-flags`, `runtime-archive`, and target `bundles/`) remain under `pkgs/android/`, while `runtime-archive` stages files on the build host via `buildPackages.stdenvNoCC`.
 
 ---
 
@@ -126,9 +136,12 @@ The repository dynamically maps package definitions across the matrix:
       # Explicit CLI:  nix build .#${targetName}-${packageName}
       packages = { ... };
 
-      # Hierarchical package matrix: legacyPackages.${system}.${targetName}.${packageName}
-      # Explicit CLI:  nix build .#${targetName}.${packageName}
-      # Full CLI:      nix build .#legacyPackages.${system}.${targetName}.${packageName}
+      # Hierarchical package matrix:
+      # - Android targets: legacyPackages.${system}.${targetName}.${packageName}
+      #   Explicit CLI:  nix build .#${targetName}.${packageName}
+      #   Full CLI:      nix build .#legacyPackages.${system}.${targetName}.${packageName}
+      # - Build-machine tools (evaluated once per host): legacyPackages.${system}.build.${toolName}
+      #   Explicit CLI:  nix build .#build.${toolName}
       legacyPackages = { ... };
 
       # ADB Push helpers (pushes binaries + runtime library closures):
@@ -228,8 +241,8 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 `bionic-pkgs` uses a modular, 3-layer architecture for building reproducible runtime archives and deployment sysroots:
 
 1. **Layer 1: Low-Level Deterministic Tar Builder (`make-archive`)**
-   - **Location**: `pkgs/build-support/make-archive/default.nix`
-   - **Role**: Takes an existing directory or derivation output and packs it into a bit-for-bit reproducible archive (`.tar.gz`, `.tar.zst`, or `.tar`).
+   - **Location**: `pkgs/build/make-archive/default.nix`
+   - **Role**: Host-only builder (using native `stdenvNoCC`, `gnutar`, `gzip`/`zstd`) that takes an existing directory or derivation output and packs it into a bit-for-bit reproducible archive (`.tar.gz`, `.tar.zst`, or `.tar`).
    - **Determinism Flags**: Enforces owner/group (`--owner=0 --group=0`), numeric ownership (`--numeric-owner`), deterministic modification timestamp (`--mtime='@1'`), and lexicographical file ordering (`--sort=name`).
 
 2. **Layer 2: Factored Staging Script (`scripts/stage-runtime.sh`)**
@@ -240,5 +253,5 @@ Every testable CLI package implements a dedicated test script under `tests/tools
    - **Fixups & Launchers**: Copies `scripts/env.sh` directly into `$STAGE_DIR/env.sh` and optionally generates entrypoint launchers that delegate to `$STAGE_DIR/env.sh`.
 
 3. **Layer 3: High-Level Runtime Bundle Builder (`runtime-archive`)**
-   - **Location**: `pkgs/build-support/runtime-archive/default.nix`
-   - **Role**: Computes package closures (`lib.closePropagation`), filters out build-time libc/platform stubs (`bionic`), stages runtime outputs via `scripts/stage-runtime.sh`, and emits a deterministic tarball via `make-archive`.
+   - **Location**: `pkgs/android/build-support/runtime-archive/default.nix`
+   - **Role**: Computes Android package closures, filters out build-time libc/platform stubs (`bionic`), stages runtime outputs on the build host via `buildPackages.stdenvNoCC` + `scripts/stage-runtime.sh`, and emits a deterministic tarball via `bionicBuild.make-archive`.
