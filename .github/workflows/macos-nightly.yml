@@ -85,7 +85,7 @@ jobs:
           if-no-files-found: error
 
   emulator-test-x86_64:
-    name: Sysroot & eBPF Suite — macOS Build (Android 14 x86_64)
+    name: Sysroot & eBPF Suite — macOS Build (Android 15 x86_64)
     needs: macos-build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -105,7 +105,7 @@ jobs:
       - name: Run Master Sysroot & Integration Test Suite
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 35
           target: default
           arch: x86_64
           profile: pixel_6
