@@ -56,10 +56,11 @@ stdenv.mkDerivation (
             --replace-fail 'set(CLANG_SEARCH "/opt/local/llvm/lib;''${LLVM_LIBRARY_DIRS}")' 'set(CLANG_SEARCH "${libclang}/lib")' \
             --replace-fail 'include_directories("''${DIR}/../tools/clang/include")' 'include_directories("${libclang}/include")'
 
-          # Android has no /tmp; redirect hardcoded temp paths to /data/local/tmp so
-          # kheaders extraction and vDSO temp files succeed even when TMPDIR is unset.
+          # Android has no /tmp or /lib/modules; redirect hardcoded temp paths to /data/local/tmp
+          # and pass Android's module directories (-d) to modprobe when loading kheaders.ko.
           substituteInPlace src/cc/frontends/clang/kbuild_helper.cc \
-            --replace-fail 'return "/tmp";' 'return "/data/local/tmp";'
+            --replace-fail 'return "/tmp";' 'return "/data/local/tmp";' \
+            --replace-fail 'ret = system("modprobe kheaders");' 'ret = system("modprobe -d /system/lib/modules -d /vendor/lib/modules kheaders");'
           substituteInPlace src/cc/frontends/clang/kbuild_helper.h \
             --replace-fail 'prefix = "/tmp/bcc-"' 'prefix = "/data/local/tmp/bcc-"'
           substituteInPlace src/cc/bcc_elf.c \
