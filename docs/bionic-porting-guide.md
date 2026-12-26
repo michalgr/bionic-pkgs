@@ -319,6 +319,10 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
    - Patched via `postPatch` to reference Bionic's unified `libc.so`.
 8. **macOS Host Isolation for Nested NATIVE Tablegen Builds**:
    - `libllvm` and `libclang` are standalone packages under `pkgs/libs/llvm/` (`libllvm.nix`, `libclang.nix`). Rather than running error-prone nested native builds during cross-compilation, they set `-DLLVM_NATIVE_BUILD=OFF` and consume prebuilt native host tools (`llvm-tblgen`, `clang-tblgen`) directly from `pkgs/libs/llvm/tblgen.nix`.
+9. **Android Temporary Directory & In-Kernel Header Extraction (`/data/local/tmp`)**:
+   - Android does not provide `/tmp` or `/var/tmp`. Upstream BCC falls back to `"/tmp"` in `src/cc/frontends/clang/kbuild_helper.cc` (`get_tmp_dir()`), hardcodes `"/tmp/bcc-"` in `kbuild_helper.h` (`TmpDir`) and `"/tmp/bcc_%d_vdso_image_XXXXXX"` in `bcc_elf.c`, and defaults `BCC_PROG_TAG_DIR` to `"/var/tmp/bcc"`.
+   - When `TMPDIR` is unset, `get_proc_kheaders()` failed `mkdtemp("/tmp/kheaders-...")` even on Android 14 QPR+ / Android 15+ GKI kernels that expose `/sys/kernel/kheaders.tar.xz` via `kheaders.ko`.
+   - Patched those hardcoded `/tmp` paths to `/data/local/tmp` via `postPatch`, set `-DBCC_PROG_TAG_DIR=/data/local/tmp/bcc` in `cmakeFlags`, and defaulted `export TMPDIR="${TMPDIR:-/data/local/tmp}"` in `scripts/env.sh`. Android Toybox `tar -xf` automatically detects `.xz` headers and invokes `xzcat` from `PATH` (staged into `$BASE_DIR/bin` via `elfutils`'s `xz` dependency).
 
 ### Case Study 7: `bpftrace` & `bpftrace-static` (High-Level Dynamic Tracing Language & Tools)
 `bpftrace` compiles high-level tracing scripts into eBPF bytecode via Clang/LLVM, attaching to kernel tracepoints, kprobes, uprobes, and intervals. We provide two builds:

@@ -3,6 +3,7 @@
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 export PATH="$BASE_DIR/bin:$PATH"
+export TMPDIR="${TMPDIR:-/data/local/tmp}"
 
 if [ -d "$BASE_DIR/share/terminfo" ]; then
   export TERMINFO="$BASE_DIR/share/terminfo"
