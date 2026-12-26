@@ -47,23 +47,17 @@ output="$(adb_shell "${ENV_SH} strace -e trace=openat,write python3 -c \"import 
 assert_contains "$output" "strace+python integration ok" "strace tracing python3 execution"
 assert_contains "$output" "write(" "strace tracing python3 write syscalls"
 
-# 2. python3 executing BPF programs via bcc
+# 2. python3 compiling and loading BPF programs via bcc
 bcc_py_code="
-import sys
-try:
-    import bcc
-    prog = 'int hello_integration(void *ctx) { return 0; }'
-    b = bcc.BPF(text=prog)
-    print('PY_BCC_INTEGRATION_OK')
-except Exception as e:
-    print('PY_BCC_INTEGRATION_SKIP:', e)
+import bcc
+prog = 'int hello_integration(void *ctx) { return 0; }'
+b = bcc.BPF(text=prog)
+fn = b.load_func('hello_integration', bcc.BPF.KPROBE)
+assert fn.fd >= 0, f'invalid bpf prog fd: {fn.fd}'
+print('PY_BCC_INTEGRATION_OK')
 "
 output="$(adb_shell "${ENV_SH} python3 -c \"${bcc_py_code}\" 2>&1" || true)"
-if [[ "$output" == *"PY_BCC_INTEGRATION_OK"* ]]; then
-  log_pass "python3 executing BPF program via bcc"
-else
-  skip_test "python3 executing BPF program via bcc" "Kernel BPF capability unavailable: ${output}"
-fi
+assert_contains "$output" "PY_BCC_INTEGRATION_OK" "python3 compiling and loading BPF program via bcc"
 
 # 3. bpftrace tracing syscalls emitted by strace or python3
 set +e
