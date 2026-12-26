@@ -180,7 +180,7 @@ long page_size = sysconf(_SC_PAGESIZE);
 
 1. **Unwind Implementation (`nongnu-libunwind` vs LLVM / Android)**:
    - `pkgs.libunwind` (nongnu-libunwind) fails to compile against Bionic because its coredump/procfs handlers require glibc's `struct elf_prstatus` which is absent from Android's `<sys/procfs.h>`.
-   - **Resolution**: Disable `nongnu-libunwind` and `elfutils` debuginfod in `pkgs/diagnostics/strace/default.nix`.
+   - **Resolution**: Disable `nongnu-libunwind` and `elfutils` debuginfod in `pkgs/android/diagnostics/strace/default.nix`.
 2. **Native Build Machine Code Generator (`CC_FOR_BUILD`)**:
    - `strace` compiles native build-time generator tools (`ioctlsort0`, `ioctlsort1`) during cross-compilation.
    - **Resolution**: Add `depsBuildBuild = [ buildPackages.stdenv.cc ];` so the build machine compiler and linker are cleanly available during the build phase.
@@ -217,7 +217,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 6. **Runtime Standard Library Resolution (`PYTHONHOME`) & Scoped Extension RPATH**:
    - When deployed via ADB to `/data/local/tmp/bionic-pkgs/python3`, the generated launcher wrapper script sets `export PYTHONHOME="$SCRIPT_DIR"`.
    - CPython extension modules located in `prefix/lib/python3.14/lib-dynload/` require an additional `$ORIGIN/../..` runpath to locate `libpython3.14.so` and `libffi.so` in `prefix/lib`.
-   - In `pkgs/runtime/python3/default.nix`, `Makefile.pre.in` is patched via `postPatch` to append `-Wl,-rpath,\$ORIGIN/../..` strictly to `MODULE_LDFLAGS_SHARED`, ensuring `$ORIGIN/../..` remains strictly confined within `prefix/lib`.
+   - In `pkgs/android/runtime/python3/default.nix`, `Makefile.pre.in` is patched via `postPatch` to append `-Wl,-rpath,\$ORIGIN/../..` strictly to `MODULE_LDFLAGS_SHARED`, ensuring `$ORIGIN/../..` remains strictly confined within `prefix/lib`.
 
 ### Case Study 3: `openssl` (OpenSSL Cryptographic & SSL/TLS Toolkit)
 `openssl` provides shared cryptographic libraries (`libssl.so`, `libcrypto.so`), engines, providers (`legacy.so`), and the `openssl` command-line utility for Android.
@@ -318,7 +318,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
    - `src/python/bcc/perf.py` and `src/python/bcc/__init__.py` invoked `ctypes.CDLL('libc.so.6')` and `ctypes.CDLL('librt.so.1')`.
    - Patched via `postPatch` to reference Bionic's unified `libc.so`.
 8. **macOS Host Isolation for Nested NATIVE Tablegen Builds**:
-   - `libllvm` and `libclang` are standalone packages under `pkgs/libs/llvm/` (`libllvm.nix`, `libclang.nix`). Rather than running error-prone nested native builds during cross-compilation, they set `-DLLVM_NATIVE_BUILD=OFF` and consume prebuilt native host tools (`llvm-tblgen`, `clang-tblgen`) directly from `pkgs/libs/llvm/tblgen.nix`.
+   - `libllvm` and `libclang` are standalone packages under `pkgs/android/libs/llvm/` (`libllvm.nix`, `libclang.nix`). Rather than running error-prone nested native builds during cross-compilation, they set `-DLLVM_NATIVE_BUILD=OFF` and consume prebuilt native host tools (`llvm-tblgen`, `clang-tblgen`) directly from `bionicBuild.llvm-tblgen` (`pkgs/build/llvm-tblgen/default.nix`, sharing the tarball defined in `pkgs/sources/llvm.nix`).
 9. **Android Temporary Directory & In-Kernel Header Extraction (`/data/local/tmp` & DLKM `modprobe`)**:
    - Android does not provide `/tmp`, `/var/tmp`, or `/lib/modules`. Upstream BCC falls back to `"/tmp"` in `src/cc/frontends/clang/kbuild_helper.cc` (`get_tmp_dir()`), hardcodes `"/tmp/bcc-"` in `kbuild_helper.h` (`TmpDir`) and `"/tmp/bcc_%d_vdso_image_XXXXXX"` in `bcc_elf.c`, defaults `BCC_PROG_TAG_DIR` to `"/var/tmp/bcc"`, and invokes bare `modprobe kheaders` (which fails on Android's `/system/bin/modprobe` with `Failed to scan dir /lib/modules/`).
    - When `TMPDIR` is unset or `kheaders.ko` is not preloaded at boot, `get_proc_kheaders()` failed even on Android 14 QPR+ / Android 15+ GKI kernels that ship `kheaders.ko` in `system_dlkm`.
@@ -332,7 +332,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 1. **Standalone Semi-Static Architecture & Dual-Runtime Avoidance (`bpftrace-static`)**:
    - `bpftrace-static` is compiled with `-DSTATIC_LINKING=ON`, statically embedding LLVM 19, Clang AST/CodeGen/Rewriter components, BCC, libbpf, libdw, libelf, cereal, and `libc++`.
    - **Crucial C++ ODR Insight**: In hybrid static/dynamic configurations where `-static-libstdc++` is used alongside a dynamically loaded `libclang.so`, duplicate `std::locale` / `std::use_facet` Singletons clash at runtime, throwing `std::bad_cast`.
-   - **Resolution**: Enabled `-DLIBCLANG_BUILD_STATIC=ON` in `pkgs/libs/llvm/libclang.nix` so Clang exports `libclang_static.a`. `bpftrace-static` links `libclang_static` into a unified static `libc++` runtime, dynamically binding **only** to Android's built-in platform C libraries (`libc.so`, `libm.so`, `libdl.so`, `libz.so`, `liblog.so`).
+   - **Resolution**: Enabled `-DLIBCLANG_BUILD_STATIC=ON` in `pkgs/android/libs/llvm/libclang.nix` so Clang exports `libclang_static.a`. `bpftrace-static` links `libclang_static` into a unified static `libc++` runtime, dynamically binding **only** to Android's built-in platform C libraries (`libc.so`, `libm.so`, `libdl.so`, `libz.so`, `liblog.so`).
 2. **Full Compression Integration (`LibLzma`, `LibBz2`, `libzstd`) & Binary Size Optimization**:
    - `elfutils` provides `libdw` and `libelf` with multi-format compression support (`--with-lzma`, `--with-bzlib`, `--with-zstd`, `--with-zlib`).
    - `bpftrace-static` leverages upstream `find_package(LibLzma)` and `find_package(LibBz2)` to statically bind `liblzma.a` and `libbz2.a`, and defines `LIBZSTD` to link `libzstd.a` for complete DWARF decompression on device.
@@ -351,11 +351,11 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 ### Case Study 8: `lldb` & `lldb-server` (LLVM Debugger & Companion Server)
 `lldb` provides high-performance native debugging, target image inspection, breakpoint management, and process control on Android (Bionic libc) alongside companion `lldb-server` and `lldb-dap`.
 
-1. **Host TableGen Suite (`tblgen`) Integration**:
+1. **Host TableGen Suite (`bionicBuild.llvm-tblgen`) Integration**:
    - Upstream LLDB standalone cross-compilation attempts to build host tablegen tools using a nested CMake NATIVE subproject (`llvm_create_cross_target`). In Nix cross-compilation, this subproject incorrectly inherits target sysroot flags and fails.
    - LLDB skips this nested subproject if `LLDB_TABLEGEN_EXE` is set and `LLVM_NATIVE_BUILD` is set to `OFF`.
-   - Host TableGen tools (`llvm-tblgen`, `clang-tblgen`, `lldb-tblgen`) are supplied directly by our native host `tblgen` package (`pkgs/libs/llvm/tblgen.nix`).
-   - We pass `-DLLVM_NATIVE_TOOL_DIR=${tblgen}/bin`, `-DLLVM_TABLEGEN=${tblgen}/bin/llvm-tblgen`, `-DCLANG_TABLEGEN=${tblgen}/bin/clang-tblgen`, and `-DLLDB_TABLEGEN=${tblgen}/bin/lldb-tblgen` to target LLDB.
+   - Host TableGen tools (`llvm-tblgen`, `clang-tblgen`, `lldb-tblgen`) are supplied directly by our native host `llvm-tblgen` package (`pkgs/build/llvm-tblgen/default.nix`).
+   - We pass `-DLLVM_NATIVE_TOOL_DIR=${bionicBuild.llvm-tblgen}/bin`, `-DLLVM_TABLEGEN=${bionicBuild.llvm-tblgen}/bin/llvm-tblgen`, `-DCLANG_TABLEGEN=${bionicBuild.llvm-tblgen}/bin/clang-tblgen`, and `-DLLDB_TABLEGEN=${bionicBuild.llvm-tblgen}/bin/lldb-tblgen` to target LLDB.
 2. **NetBSD `libedit` Integration on Android**:
    - `include/lldb/Host/Editline.h` guards `#include <histedit.h>` with `#if !defined(_WIN32) && !defined(__ANDROID__)`.
    - Substituted `#if !defined(_WIN32) && !defined(__ANDROID__)` with `#if !defined(_WIN32)` in `postPatch` to enable NetBSD `libedit` command-line history and interactive editing on Android.
@@ -410,7 +410,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
    - `gdb/amd64-linux-nat.c` assertions (`FS < ELF_NGREG`, `GS < ELF_NGREG`) are guarded with `#ifndef __ANDROID__`.
 
 ### Case Study 10: `ncurses` (Cross-Host Terminfo Layout & macOS APFS Compatibility)
-`ncurses` (`pkgs/libs/ncurses/default.nix`) provides terminal handling (`libncursesw.so`, `libpanelw.so`, `libmenuw.so`, `libformw.so`) and the bundled `share/terminfo` database for `htop`, `tmux`, `gdb`, `lldb`, `libedit`, and `readline`.
+`ncurses` (`pkgs/android/libs/ncurses/default.nix`) provides terminal handling (`libncursesw.so`, `libpanelw.so`, `libmenuw.so`, `libformw.so`) and the bundled `share/terminfo` database for `htop`, `tmux`, `gdb`, `lldb`, `libedit`, and `readline`.
 
 1. **Host `tic` vs Target `libncursesw` `MIXEDCASE_FILENAMES` Mismatch**:
    - `ncurses` encodes its terminfo subdirectory format strictly at compile time via `LEAF_FMT` (`ncurses/curses.priv.h`): `"./%c"` (single-letter directories such as `v/vt100`) when `MIXEDCASE_FILENAMES=1`, and `"./%02x"` (hex-encoded directories such as `76/vt100`) when `MIXEDCASE_FILENAMES=0`. Runtime lookup (`make_dir_filename` in `ncurses/tinfo/read_entry.c`) has no fallback between formats.
@@ -421,7 +421,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 2. **Why `--disable-mixed-case` (Hex Layout) Over `--enable-mixed-case`**:
    - `misc/terminfo.src` contains 8 case-colliding top-level directories (`a`/`A`, `e`/`E`, `l`/`L`, `m`/`M`, `n`/`N`, `p`/`P`, `q`/`Q`, `x`/`X`) and 25 case-colliding terminal aliases (e.g., `Eterm`/`eterm`, `2621A`/`2621a`, `P12`/`p12`). Forcing `--enable-mixed-case` causes `tic` to abort on link collisions on case-insensitive APFS and cannot be stored in a Nix derivation output on standard macOS volumes.
    - Conditioning `--disable-mixed-case` only on `stdenv.buildPlatform.isDarwin` would produce divergent Linux vs macOS archives and break on case-sensitive macOS volumes.
-   - **Resolution**: `pkgs/libs/ncurses/default.nix` owns the full `ncurses` build independently of nixpkgs, compiling a minimal native `ncurses-tic-native` (`buildTic`) from the exact same source tarball with `--disable-mixed-case --enable-symlinks` and passing `--disable-mixed-case` to target `ncurses`. Both `buildTic` and target `ncurses` assert in `installPhase`/`postInstall` that `MIXEDCASE_FILENAMES` is unset and that `$out/share/terminfo/76/vt100` exists (while `v/vt100` does not).
+   - **Resolution**: `pkgs/android/libs/ncurses/default.nix` owns the full `ncurses` build independently of nixpkgs, consuming a minimal native `ncurses-tic-native` (`bionicBuild.ncurses-tic`, defined in `pkgs/build/ncurses-tic/default.nix`) compiled from the same shared source tarball (`pkgs/sources/ncurses.nix`) with `--disable-mixed-case --enable-symlinks` and passing `--disable-mixed-case` to target `ncurses`. Both `ncurses-tic` and target `ncurses` assert in `installPhase`/`postInstall` that `MIXEDCASE_FILENAMES` is unset and that `$out/share/terminfo/76/vt100` exists (while `v/vt100` does not).
 3. **Bionic / LLD & Consumer Compatibility**:
    - `LDFLAGS=-Wl,--undefined-version`: Required because LLVM `lld` 17+ defaults to `--no-undefined-version`, rejecting absent symbols referenced in `ncurses`'s version script.
    - `cf_cv_type_of_bool=bool` with `#include <stdbool.h>` prepended to `include/curses.h.in`: Prevents `ncurses` from defining `bool` as `unsigned char`.
@@ -463,11 +463,20 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 
 For deploying aggregated runtime environments (sysroots) or standalone binary archives, `bionic-pkgs` provides standardized build helpers and staging scripts:
 
-1. **`makeArchive` (`pkgs/build-support/make-archive`)**:
-   Creates reproducible `.tar.gz` or `.tar.zst` tarballs from a directory or derivation output with bit-for-bit determinism flags (`--owner=0 --group=0 --numeric-owner --mtime='@1' --sort=name`).
+1. **`bionicBuild.make-archive` (`pkgs/build/make-archive/default.nix`)**:
+   Host-only builder (evaluated in `pkgs/build/` using native `stdenvNoCC` and host `gnutar`/`gzip`/`zstd`) that creates reproducible `.tar.gz` or `.tar.zst` tarballs from a directory or derivation output with bit-for-bit determinism flags (`--owner=0 --group=0 --numeric-owner --mtime='@1' --sort=name`).
 
 2. **`scripts/stage-runtime.sh`**:
    Stages binary executables, shared libraries, and runtime share assets while stripping non-runtime artifacts (`*.a`, `*.la`, `*.o`, `pkgconfig/`, `cmake/`, `man`, `doc`). Automatically fixes linker script stubs and generates entrypoint launchers.
 
-3. **`runtimeArchive` (`pkgs/build-support/runtime-archive`)**:
-   High-level derivation helper that computes dependency closures, strips build-time Bionic stubs, stages runtime files via `stage-runtime.sh`, and outputs a deterministic archive using `makeArchive`.
+3. **`runtimeArchive` (`pkgs/android/build-support/runtime-archive/default.nix`)**:
+   Target-aware derivation helper that computes Android dependency closures, strips build-time Bionic stubs, stages runtime files on the build host via `buildPackages.stdenvNoCC` + `stage-runtime.sh`, and outputs a deterministic archive using `bionicBuild.make-archive`.
+
+---
+
+## 8. Adding Custom Build-Machine Tools vs. Android Packages
+
+When porting a package that needs a custom host-side build tool or code generator (rather than an off-the-shelf tool from `buildPackages`):
+1. Put shared upstream source metadata (`version` + `fetchurl`) in `pkgs/sources/<project>.nix` and export it in `pkgs/sources/default.nix`.
+2. Put the native build-machine derivation in `pkgs/build/<tool>/default.nix` and register it in `pkgs/build/default.nix`. It is evaluated once per host system under `legacyPackages.<system>.build.<tool>` and does not need `skipElfCheck`.
+3. Put the Android target derivation in `pkgs/android/<category>/<pkg>/default.nix`, register it in `pkgs/android/default.nix`, and consume the native tool via `bionicBuild.<tool>` and shared source via `sources.<project>`.

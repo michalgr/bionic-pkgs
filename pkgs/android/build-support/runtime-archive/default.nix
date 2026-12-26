@@ -1,0 +1,121 @@
+# pkgs/android/build-support/runtime-archive/default.nix
+# Target-aware derivation helper for computing Android package closures and staging runtime archives.
+
+{
+  lib,
+  stdenv,
+  buildPackages,
+  bionicBuild,
+  stageRuntimeScript ? ../../../../scripts/stage-runtime.sh,
+  envScript ? ../../../../scripts/env.sh,
+}:
+
+{
+  pname,
+  version ? "1.0.0",
+  packages ? [ ],
+  launcherProgram ? null,
+  launcherName ? null,
+  targetArch ? stdenv.hostPlatform.parsed.cpu.name,
+  archiveName ? "${pname}-${targetArch}.tar.gz",
+  compression ? "gzip",
+  includeLibcxx ? null,
+  meta ? { },
+}:
+
+let
+  isPlatformPkg =
+    p:
+    let
+      name = p.name or (p.pname or "");
+    in
+    lib.hasInfix "bionic" name;
+
+  getDirectDeps =
+    p:
+    if lib.isDerivation p then
+      lib.filter (d: lib.isDerivation d && d ? outPath) (
+        (p.buildInputs or [ ]) ++ (p.propagatedBuildInputs or [ ])
+      )
+    else
+      [ ];
+
+  closeRuntimeClosure =
+    pkgs:
+    let
+      step =
+        current:
+        let
+          deps = lib.concatMap getDirectDeps current;
+          next = lib.unique (current ++ deps);
+        in
+        if builtins.length next == builtins.length current then current else step next;
+    in
+    step pkgs;
+
+  basePackages = closeRuntimeClosure packages;
+
+  needsLibcxx =
+    if includeLibcxx != null then
+      includeLibcxx
+    else
+      lib.any (p: p.meta.needsLibcxx or false) basePackages;
+
+  libcxxPkgs = lib.optional (
+    needsLibcxx && stdenv.cc ? libcxx && stdenv.cc.libcxx != null
+  ) stdenv.cc.libcxx;
+
+  allPackages = lib.filter (p: !isPlatformPkg p) (lib.unique (basePackages ++ libcxxPkgs));
+
+  getRuntimeOutputs =
+    pkg:
+    if lib.isDerivation pkg then
+      let
+        available = lib.filter (out: pkg ? ${out}) [
+          "out"
+          "bin"
+          "lib"
+        ];
+      in
+      if available != [ ] then map (out: pkg.${out}) available else [ pkg ]
+    else
+      [ pkg ];
+
+  packagePaths = lib.unique (map (p: "${p}") (lib.concatMap getRuntimeOutputs allPackages));
+
+  stagedDir = buildPackages.stdenvNoCC.mkDerivation {
+    pname = "${pname}-staged-${targetArch}";
+    inherit version packagePaths;
+
+    nativeBuildInputs = [ buildPackages.bash ];
+
+    buildCommand = ''
+      bash ${stageRuntimeScript} \
+        --stage "$out" \
+        --env-script ${envScript} \
+        ${lib.optionalString (launcherProgram != null) "--launcher ${launcherProgram}"} \
+        ${lib.optionalString (launcherName != null) "--launcher-name ${launcherName}"} \
+        $packagePaths
+    '';
+
+    meta = {
+      platforms = lib.platforms.all;
+      skipElfCheck = true;
+    };
+  };
+in
+bionicBuild.make-archive {
+  inherit
+    pname
+    version
+    archiveName
+    compression
+    ;
+  src = stagedDir;
+  meta = {
+    description = "Android ${pname} runtime bundle archive (${targetArch})";
+    homepage = "https://github.com/michalgr/bionic-pkgs";
+    license = lib.licenses.mit;
+  }
+  // meta;
+}

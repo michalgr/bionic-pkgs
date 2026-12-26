@@ -20,37 +20,68 @@
     let
       bionicLib = import ./lib { inherit (nixpkgs) lib; };
       bionicCompat = import ./lib/bionic-compat.nix { inherit (nixpkgs) lib; };
-      packageSetFn = import ./pkgs;
+      bionicPkgSets = import ./pkgs;
     in
     {
       overlays.default =
         final: prev:
-        (prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isAndroid or false) (bionicCompat final prev))
-        // (prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isAndroid or false) {
-          bionicPkgs = packageSetFn { targetPkgs = final; };
-        });
+        prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isAndroid or false) (
+          (bionicCompat final prev)
+          // (
+            let
+              sources = bionicPkgSets.mkSources { inherit (final.buildPackages) fetchurl; };
+              bionicBuild = bionicPkgSets.mkBuildPkgs {
+                buildPkgs = final.buildPackages;
+                inherit sources;
+              };
+            in
+            {
+              bionicBuildPkgs = bionicBuild;
+              bionicPkgs = bionicPkgSets.mkAndroidPkgs {
+                targetPkgs = final;
+                inherit bionicBuild sources;
+              };
+            }
+          )
+        );
     }
     // bionicLib.eachSystem bionicLib.supportedSystems (
       system:
       let
         pkgs = import nixpkgs { inherit system; };
 
-        # Target matrix of all packages across all Android architectures
+        sources = bionicPkgSets.mkSources { inherit (pkgs) fetchurl; };
+
+        # Native build-machine derivations and host packaging helpers evaluated once per host
+        buildPkgs = bionicPkgSets.mkBuildPkgs {
+          buildPkgs = pkgs;
+          inherit sources;
+        };
+
+        # Target matrix of all Android packages across all Android architectures
         targetMatrix = bionicLib.mkTargetMatrix {
-          inherit nixpkgs system packageSetFn;
+          inherit nixpkgs system;
+          packageSetFn =
+            { targetPkgs }:
+            bionicPkgSets.mkAndroidPkgs {
+              inherit targetPkgs sources;
+              bionicBuild = buildPkgs;
+            };
         };
       in
       {
         # Nix RFC 166 code formatter
         formatter = pkgs.nixfmt-tree;
 
-        # Dynamically generated flat package outputs (e.g. aarch64-android-strace, x86_64-android-strace)
+        # Dynamically generated flat package outputs (Android targets only: e.g. aarch64-android-strace)
         packages = bionicLib.generatePackages {
           inherit targetMatrix;
         };
 
-        # Hierarchical packages for nix build .#<target>.<pkg>
-        legacyPackages = targetMatrix;
+        # Hierarchical packages for `nix build .#<target>.<pkg>` and `nix build .#build.<tool>`
+        legacyPackages = targetMatrix // {
+          build = buildPkgs;
+        };
 
         # Dynamically generated ADB push deployment apps (e.g. push-aarch64-android-strace, push-x86_64-android-strace)
         apps = bionicLib.generateApps {
