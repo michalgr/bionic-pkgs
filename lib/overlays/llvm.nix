@@ -41,16 +41,20 @@ let
     compiler-rt-libc = lfinal.compiler-rt-no-libc;
     compiler-rt = lfinal.compiler-rt-no-libc;
 
-    libunwind = lprev.libunwind.overrideAttrs (old: {
-      cmakeFlags = (old.cmakeFlags or [ ]) ++ [
-        "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"
-        "-DLIBUNWIND_ENABLE_SHARED=OFF"
-        "-DLIBUNWIND_ENABLE_STATIC=ON"
-      ];
-      postInstall = ''
-        ln -sf $out/lib/libunwind.a $out/lib/libgcc_s.a || true
-      '';
-    });
+    libunwind =
+      (lprev.libunwind.override {
+        enableShared = false;
+        doFakeLibgcc = false;
+      }).overrideAttrs
+        (old: {
+          cmakeFlags = (old.cmakeFlags or [ ]) ++ [
+            "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"
+            "-DLIBUNWIND_ENABLE_STATIC=ON"
+          ];
+          postInstall = (old.postInstall or "") + ''
+            ln -sf $out/lib/libunwind.a $out/lib/libgcc_s.a || true
+          '';
+        });
 
     libcxx = lprev.libcxx.overrideAttrs (old: {
       cmakeFlags = (old.cmakeFlags or [ ]) ++ [
