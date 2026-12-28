@@ -3,6 +3,21 @@
 
 { lib }:
 
+let
+  minLlvmMajor = 21;
+
+  # Match versioned `llvmPackages_<N>` scopes with major version >= minLlvmMajor.
+  # Unversioned aliases (`llvmPackages`, `llvmPackages_latest`, `llvmPackages_git`)
+  # are excluded: nixpkgs aliases `llvmPackages` and `llvmPackages_latest` to
+  # versioned scopes through the fixed point, so overriding only versioned scopes
+  # prevents double-applying `fixLlvm` and keeps `llvmPackages == llvmPackages_<N>`.
+  isSupportedLlvmScope =
+    name:
+    let
+      match = builtins.match "llvmPackages_([0-9]+)" name;
+    in
+    match != null && lib.toIntBase10 (builtins.head match) >= minLlvmMajor;
+in
 final: prev:
 let
   fixLlvm = lfinal: lprev: {
@@ -47,14 +62,9 @@ let
       '';
     });
   };
+
+  # Derive attribute keys strictly from `prev` (never `final`) to avoid Nix
+  # overlay fixed-point infinite recursion; values stay lazy until forced.
+  versionedLlvmScopes = builtins.filter isSupportedLlvmScope (builtins.attrNames prev);
 in
-# Nixpkgs aliases `llvmPackages = llvmPackages_<N>` via the fixed point, and
-# `buildPackages.llvmPackages.clang` splices to `targetPackages.llvmPackages_<N>`.
-# Overriding only the versioned scopes prevents double-applying `fixLlvm` and
-# keeps `llvmPackages` and `llvmPackages_<N>` identical.
-lib.optionalAttrs (prev ? llvmPackages_21) {
-  llvmPackages_21 = prev.llvmPackages_21.overrideScope fixLlvm;
-}
-// lib.optionalAttrs (prev ? llvmPackages_22) {
-  llvmPackages_22 = prev.llvmPackages_22.overrideScope fixLlvm;
-}
+lib.genAttrs versionedLlvmScopes (name: prev.${name}.overrideScope fixLlvm)
