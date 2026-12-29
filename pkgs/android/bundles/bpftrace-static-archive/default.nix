@@ -9,7 +9,7 @@
   targetArch ? stdenv.hostPlatform.parsed.cpu.name,
 }:
 
-bionicBuild.make-archive {
+bionicBuild.makeArchive {
   pname = "bpftrace-static-${targetArch}";
   version = bpftrace-static.version or "1.0.0";
   src = bpftrace-static;

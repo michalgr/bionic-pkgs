@@ -103,7 +103,7 @@ bionic-pkgs/
 ├── pkgs/
 │   ├── default.nix          # Package-set coordinator (mkSources, mkBuildPkgs, mkAndroidPkgs)
 │   ├── sources/             # Platform-independent upstream tarballs shared across scopes (llvm, ncurses)
-│   ├── build/               # Native build-machine tools & host builders (llvm-tblgen, ncurses-tic, make-archive)
+│   ├── build/               # Native build-machine tools & host builders (llvm-tblgen, ncurses-tic, makeArchive)
 │   └── android/             # Android (Bionic libc) target packages, diagnostics & bundles
 │       ├── default.nix
 │       ├── build-support/   # Target-aware helpers (runtime-archive, verify-flags)
@@ -119,8 +119,8 @@ bionic-pkgs/
 ### Build-Machine vs. Android-Target Scope Separation
 `pkgs/` enforces a strict split between derivations that run on the build machine and derivations targeting Android:
 - **`pkgs/sources/` (`mkSources`)**: Pure `fetchurl` source metadata shared across build-machine and Android derivations (e.g. LLVM and ncurses) so versions and hashes stay in one place without leaking into package outputs.
-- **`pkgs/build/` (`mkBuildPkgs`)**: Evaluated once per host system against native `hostPkgs` / `buildPackages`. Houses custom native code generators (`llvm-tblgen`, `ncurses-tic`) and host-only builders (`make-archive` using `stdenvNoCC`). Exposed once per host under `legacyPackages.${system}.build.<name>` and never duplicated across Android targets or fed to `check-elf`.
-- **`pkgs/android/` (`mkAndroidPkgs`)**: Evaluated per Android target against cross `targetPkgs`, receiving `bionicBuild` and `sources` via `targetPkgs.newScope` (so neither leaks as an exported attribute). Android derivations reference custom build-machine tools explicitly via `bionicBuild.<tool>`, preventing cross-scope shadowing (e.g., `make-archive` always uses native `zstd` rather than Android `zstd`). Target-aware helpers that inspect the cross toolchain or target closures (`verify-flags`, `runtime-archive`, and target `bundles/`) remain under `pkgs/android/`, while `runtime-archive` stages files on the build host via `buildPackages.stdenvNoCC`.
+- **`pkgs/build/` (`mkBuildPkgs`)**: Evaluated once per host system against native `hostPkgs` / `buildPackages`. Houses custom native code generators (`llvm-tblgen`, `ncurses-tic`) and host-only builders (`makeArchive` using `stdenvNoCC`). Exposed once per host under `legacyPackages.${system}.build.<name>` and never duplicated across Android targets or fed to `check-elf`.
+- **`pkgs/android/` (`mkAndroidPkgs`)**: Evaluated per Android target against cross `targetPkgs`, receiving `bionicBuild` and `sources` via `targetPkgs.newScope` (so neither leaks as an exported attribute). Android derivations reference custom build-machine tools explicitly via `bionicBuild.<tool>`, preventing cross-scope shadowing (e.g., `makeArchive` always uses native `zstd` rather than Android `zstd`). Target-aware helpers that inspect the cross toolchain or target closures (`verify-flags`, `runtime-archive`, and target `bundles/`) remain under `pkgs/android/`, while `runtime-archive` stages files on the build host via `buildPackages.stdenvNoCC`.
 
 ---
 
@@ -240,7 +240,7 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 
 `bionic-pkgs` uses a modular, 3-layer architecture for building reproducible runtime archives and deployment sysroots:
 
-1. **Layer 1: Low-Level Deterministic Tar Builder (`make-archive`)**
+1. **Layer 1: Low-Level Deterministic Tar Builder (`makeArchive`)**
    - **Location**: `pkgs/build/make-archive/default.nix`
    - **Role**: Host-only builder (using native `stdenvNoCC`, `gnutar`, `gzip`/`zstd`) that takes an existing directory or derivation output and packs it into a bit-for-bit reproducible archive (`.tar.gz`, `.tar.zst`, or `.tar`).
    - **Determinism Flags**: Enforces owner/group (`--owner=0 --group=0`), numeric ownership (`--numeric-owner`), deterministic modification timestamp (`--mtime='@1'`), and lexicographical file ordering (`--sort=name`).
@@ -254,4 +254,4 @@ Every testable CLI package implements a dedicated test script under `tests/tools
 
 3. **Layer 3: High-Level Runtime Bundle Builder (`runtime-archive`)**
    - **Location**: `pkgs/android/build-support/runtime-archive/default.nix`
-   - **Role**: Computes Android package closures, filters out build-time libc/platform stubs (`bionic`), stages runtime outputs on the build host via `buildPackages.stdenvNoCC` + `scripts/stage-runtime.sh`, and emits a deterministic tarball via `bionicBuild.make-archive`.
+   - **Role**: Computes Android package closures, filters out build-time libc/platform stubs (`bionic`), stages runtime outputs on the build host via `buildPackages.stdenvNoCC` + `scripts/stage-runtime.sh`, and emits a deterministic tarball via `bionicBuild.makeArchive`.
