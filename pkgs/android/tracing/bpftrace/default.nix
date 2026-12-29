@@ -118,6 +118,8 @@ stdenv.mkDerivation (finalAttrs: {
     platforms = lib.platforms.linux;
     maintainers = [ ];
     mainProgram = "bpftrace";
-    needsLibcxx = true;
+    # Static builds link libc++ and all non-platform deps statically (only Bionic stubs remain).
+    isStatic = static;
+    needsLibcxx = !static;
   };
 })

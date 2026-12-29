@@ -96,5 +96,7 @@ stdenv.mkDerivation (finalAttrs: {
     platforms = lib.platforms.linux;
     maintainers = [ ];
     mainProgram = "nmap";
+    # nping and bundled liblinear are C++ and dynamically link libc++.so.1.
+    needsLibcxx = true;
   };
 })

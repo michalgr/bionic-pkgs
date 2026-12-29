@@ -154,5 +154,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = lib.platforms.linux;
     maintainers = [ ];
     skipElfCheck = true;
+    isPlatformPkg = true;
   };
 })

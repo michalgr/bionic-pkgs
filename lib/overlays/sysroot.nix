@@ -19,8 +19,8 @@ final: prev: {
   # headers (overriding cc-wrapper's `-idirafter ${bionic.dev}/include`), which
   # breaks `#include <cstdlib>` / `<cmath>` in C++ builds such as GDB and LLVM.
   #
-  # Keeping "bionic" in `pname` preserves `runtime-archive`'s `isPlatformPkg`
-  # filter so the NDK `libz.so` stub is never staged into runtime archives.
+  # Inherits `meta.isPlatformPkg = true` from `final.bionic.meta` so
+  # `runtime-archive` never stages the NDK `libz.so` stub into runtime archives.
   zlib = final.stdenvNoCC.mkDerivation {
     pname = "bionic-zlib";
     version = "1.3.2";

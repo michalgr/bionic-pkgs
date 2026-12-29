@@ -1,5 +1,16 @@
 # pkgs/android/build-support/runtime-archive/default.nix
 # Target-aware derivation helper for computing Android package closures and staging runtime archives.
+#
+# Runtime closure invariants:
+# - Static-only package lists (every package sets `meta.isStatic = true`) skip transitive
+#   `buildInputs` walking unless `includeDeps = true`, avoiding bundling dynamic build-time libs.
+# - Android platform NDK stub derivations (`bionic`, `bionic-zlib`) set `meta.isPlatformPkg = true`
+#   and are excluded by that explicit marker instead of substring matching so NDK stubs (e.g. `libz.so`)
+#   never leak into `$out/lib` without accidentally dropping user packages whose name contains "bionic".
+# - `stdenv.cc.libcxx` is staged only when `includeLibcxx = true` or a staged package declares
+#   `meta.needsLibcxx = true`, keeping `libcxx` out of pure-C closures. Staging always invokes
+#   `stage-runtime.sh --verify-needed` with host `llvm-readelf` so any C++ ELF missing `libc++.so.1`
+#   fails the build loudly rather than shipping a broken archive.
 
 {
   lib,
@@ -20,16 +31,12 @@
   archiveName ? "${pname}-${targetArch}.tar.gz",
   compression ? "gzip",
   includeLibcxx ? null,
+  includeDeps ? null,
   meta ? { },
 }:
 
 let
-  isPlatformPkg =
-    p:
-    let
-      name = p.name or (p.pname or "");
-    in
-    lib.hasInfix "bionic" name;
+  isPlatformPkg = p: p.meta.isPlatformPkg or false;
 
   getDirectDeps =
     p:
@@ -53,7 +60,10 @@ let
     in
     step pkgs;
 
-  basePackages = closeRuntimeClosure packages;
+  resolveDeps =
+    if includeDeps != null then includeDeps else !(lib.all (p: p.meta.isStatic or false) packages);
+
+  basePackages = if resolveDeps then closeRuntimeClosure packages else packages;
 
   needsLibcxx =
     if includeLibcxx != null then
@@ -91,14 +101,22 @@ let
       bash "${stageRuntimeScript}" \
         --stage "$out" \
         --env-script "${envScript}" \
+        --verify-needed \
+        --readelf ${lib.escapeShellArg (lib.getExe' (lib.getBin buildPackages.llvmPackages.llvm) "llvm-readelf")} \
         ${
           lib.optionalString (launcherProgram != null) "--launcher ${lib.escapeShellArg launcherProgram}"
         } \
         ${
           lib.optionalString (launcherName != null) "--launcher-name ${lib.escapeShellArg launcherName}"
         } \
+        -- \
         ${lib.escapeShellArgs packagePaths}
     '';
+
+    passthru = {
+      stagedPackages = allPackages;
+      inherit needsLibcxx resolveDeps;
+    };
 
     meta = {
       platforms = lib.platforms.all;
