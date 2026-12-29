@@ -467,14 +467,14 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 
 For deploying aggregated runtime environments (sysroots) or standalone binary archives, `bionic-pkgs` provides standardized build helpers and staging scripts:
 
-1. **`bionicBuild.make-archive` (`pkgs/build/make-archive/default.nix`)**:
+1. **`bionicBuild.makeArchive` (`pkgs/build/make-archive/default.nix`)**:
    Host-only builder (evaluated in `pkgs/build/` using native `stdenvNoCC` and host `gnutar`/`gzip`/`zstd`) that creates reproducible `.tar.gz` or `.tar.zst` tarballs from a directory or derivation output with bit-for-bit determinism flags (`--owner=0 --group=0 --numeric-owner --mtime='@1' --sort=name`).
 
 2. **`scripts/stage-runtime.sh`**:
    Stages binary executables, shared libraries, and runtime share assets while stripping non-runtime artifacts (`*.a`, `*.la`, `*.o`, `pkgconfig/`, `cmake/`, `man`, `doc`). Automatically fixes linker script stubs and generates entrypoint launchers.
 
 3. **`runtimeArchive` (`pkgs/android/build-support/runtime-archive/default.nix`)**:
-   Target-aware derivation helper that computes Android dependency closures, strips build-time Bionic stubs, stages runtime files on the build host via `buildPackages.stdenvNoCC` + `stage-runtime.sh`, and outputs a deterministic archive using `bionicBuild.make-archive`.
+   Target-aware derivation helper that computes Android dependency closures, strips build-time Bionic stubs, stages runtime files on the build host via `buildPackages.stdenvNoCC` + `stage-runtime.sh`, and outputs a deterministic archive using `bionicBuild.makeArchive`.
 
 ---
 

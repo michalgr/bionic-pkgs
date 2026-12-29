@@ -85,17 +85,19 @@ let
 
   stagedDir = buildPackages.stdenvNoCC.mkDerivation {
     pname = "${pname}-staged-${targetArch}";
-    inherit version packagePaths;
-
-    nativeBuildInputs = [ buildPackages.bash ];
+    inherit version;
 
     buildCommand = ''
-      bash ${stageRuntimeScript} \
+      bash "${stageRuntimeScript}" \
         --stage "$out" \
-        --env-script ${envScript} \
-        ${lib.optionalString (launcherProgram != null) "--launcher ${launcherProgram}"} \
-        ${lib.optionalString (launcherName != null) "--launcher-name ${launcherName}"} \
-        $packagePaths
+        --env-script "${envScript}" \
+        ${
+          lib.optionalString (launcherProgram != null) "--launcher ${lib.escapeShellArg launcherProgram}"
+        } \
+        ${
+          lib.optionalString (launcherName != null) "--launcher-name ${lib.escapeShellArg launcherName}"
+        } \
+        ${lib.escapeShellArgs packagePaths}
     '';
 
     meta = {
@@ -104,9 +106,9 @@ let
     };
   };
 in
-bionicBuild.make-archive {
+bionicBuild.makeArchive {
+  pname = "${pname}-${targetArch}";
   inherit
-    pname
     version
     archiveName
     compression
