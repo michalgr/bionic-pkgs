@@ -334,7 +334,7 @@ Python 3 on Android provides a standalone CLI scripting runtime, C interoperabil
 - **`bpftrace-static` (Standalone static)**: Built with `STATIC_LINKING=ON` embedding static LLVM, Clang components, BCC, and compression libraries into a self-contained executable.
 
 1. **Standalone Semi-Static Architecture & Dual-Runtime Avoidance (`bpftrace-static`)**:
-   - `bpftrace-static` is compiled with `-DSTATIC_LINKING=ON`, statically embedding LLVM 19, Clang AST/CodeGen/Rewriter components, BCC, libbpf, libdw, libelf, cereal, and `libc++`.
+   - `bpftrace-static` is compiled with `-DSTATIC_LINKING=ON`, statically embedding target LLVM (22.1.8 via `pkgs/sources/llvm.nix`), Clang AST/CodeGen/Rewriter components, BCC, libbpf, libdw, libelf, cereal, and `libc++`. Because target LLVM is >= 21, `bpftrace` also enables DWARF-based user-space stack unwinding (`HAVE_DW_UNWIND` / `--dwarf-pid`) on `x86_64-android`.
    - **Crucial C++ ODR Insight**: In hybrid static/dynamic configurations where `-static-libstdc++` is used alongside a dynamically loaded `libclang.so`, duplicate `std::locale` / `std::use_facet` Singletons clash at runtime, throwing `std::bad_cast`.
    - **Resolution**: Enabled `-DLIBCLANG_BUILD_STATIC=ON` in `pkgs/android/libs/llvm/libclang.nix` so Clang exports `libclang_static.a`. `bpftrace-static` links `libclang_static` into a unified static `libc++` runtime, dynamically binding **only** to Android's built-in platform C libraries (`libc.so`, `libm.so`, `libdl.so`, `libz.so`, `liblog.so`).
 2. **Full Compression Integration (`LibLzma`, `LibBz2`, `libzstd`) & Binary Size Optimization**:
