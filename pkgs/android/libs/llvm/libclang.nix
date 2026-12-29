@@ -43,7 +43,7 @@ stdenv.mkDerivation (finalAttrs: {
     (lib.cmakeBool "LLVM_INCLUDE_TESTS" false)
     (lib.cmakeBool "CLANG_ENABLE_LIBXML2" false)
     (lib.cmakeBool "CLANG_ENABLE_STATIC_ANALYZER" true)
-    (lib.cmakeBool "CLANG_ENABLE_ARCMT" false)
+    (lib.cmakeBool "CLANG_ENABLE_OBJC_REWRITER" false)
     (lib.cmakeBool "LIBCLANG_BUILD_STATIC" true)
     "-DCMAKE_SKIP_RPATH=ON"
   ];
