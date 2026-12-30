@@ -64,8 +64,6 @@ let
     in
     step pkgs;
 
-  resolveDeps = if includeDeps != null then includeDeps else lib.any (p: !(isStatic p)) packages;
-
   basePackages =
     if includeDeps == false then packages else closeRuntimeClosure (includeDeps == null) packages;
 
@@ -119,7 +117,7 @@ let
 
     passthru = {
       stagedPackages = allPackages;
-      inherit needsLibcxx resolveDeps;
+      inherit needsLibcxx;
     };
 
     meta = {
