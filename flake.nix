@@ -30,16 +30,17 @@
           // (
             let
               sources = bionicPkgSets.mkSources { inherit (final.buildPackages) fetchurl; };
-              bionicBuild = bionicPkgSets.mkBuildPkgs {
+            in
+            {
+              bionicBuildPkgs = bionicPkgSets.mkBuildPkgs {
                 buildPkgs = final.buildPackages;
                 inherit sources;
               };
-            in
-            {
-              bionicBuildPkgs = bionicBuild;
               bionicPkgs = bionicPkgSets.mkAndroidPkgs {
                 targetPkgs = final;
-                inherit bionicBuild sources;
+                # Read through `final` so downstream overlays overriding `bionicBuildPkgs` propagate here
+                bionicBuild = final.bionicBuildPkgs;
+                inherit sources;
               };
             }
           )
