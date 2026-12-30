@@ -14,8 +14,6 @@ runtimeArchive {
   version = "1.0.0";
   inherit packages targetArch;
   archiveName = "sysroot-${targetArch}.tar.gz";
-  launcherProgram = "python3";
-  launcherName = "python-launcher.sh";
   meta = {
     description = "Android sysroot runtime bundle archive (${targetArch})";
     homepage = "https://github.com/michalgr/bionic-pkgs";
