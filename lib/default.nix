@@ -66,6 +66,7 @@ let
       targetName,
       pkgName,
       targetMatrix,
+      adbPushScript ? ../scripts/adb-push.sh,
     }:
     let
       adbBin = "${hostPkgs.android-tools}/bin/adb";
@@ -79,7 +80,7 @@ let
       };
       pushScript = hostPkgs.writeShellScriptBin "push-${pkgName}-${targetName}" ''
         set -euo pipefail
-        exec ${../scripts}/adb-push.sh \
+        exec ${adbPushScript} \
           --archive "${archivePkg}/${pkgName}-${targetName}.tar.gz" \
           --pkg-name "${pkgName}" \
           --target "${targetName}" \
@@ -131,11 +132,6 @@ let
         builtins.attrNames pkgsForTarget
       )
     ) (builtins.attrNames targetMatrix);
-
-  # Map a function over each (pkgName, pkg) entry in a target package set
-  concatMapTarget =
-    targetPkgs: fn:
-    lib.concatMap (pkgName: fn pkgName targetPkgs.${pkgName}) (builtins.attrNames targetPkgs);
 
   # Automatically generates flat package outputs from targetMatrix
   generatePackages =
@@ -226,7 +222,6 @@ in
     mkElfCheck
     mkTargetMatrix
     concatMapTargetMatrix
-    concatMapTarget
     generatePackages
     generateApps
     generateChecks
