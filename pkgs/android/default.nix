@@ -13,6 +13,7 @@ in
 targetPkgs.lib.makeScope newScope (self: {
   # Core Compatibility Libraries & Shims
   bionic = targetPkgs.bionic;
+  libcxx = targetPkgs.stdenv.cc.libcxx;
   libllvm = self.callPackage ./libs/llvm/libllvm.nix { };
   libclang = self.callPackage ./libs/llvm/libclang.nix { };
   libpcap = self.callPackage ./libs/libpcap { };
