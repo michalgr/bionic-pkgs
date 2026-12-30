@@ -2,8 +2,11 @@
 # Target-aware derivation helper for computing Android package closures and staging runtime archives.
 #
 # Runtime closure invariants:
-# - Static-only package lists (every package sets `meta.isStatic = true`) skip transitive
-#   `buildInputs` walking unless `includeDeps = true`, avoiding bundling dynamic build-time libs.
+# - By default (`includeDeps = null`), transitive `buildInputs` walking is decided per package:
+#   derivations with `meta.isStatic = true` are not expanded, while dynamic packages in the same
+#   bundle still have their runtime dependencies resolved recursively. Setting `includeDeps = false`
+#   skips dependency walking for every package; `includeDeps = true` walks all packages regardless
+#   of `meta.isStatic`.
 # - Android platform NDK stub derivations (`bionic`, `bionic-zlib`) set `meta.isPlatformPkg = true`
 #   and are excluded by that explicit marker instead of substring matching so NDK stubs (e.g. `libz.so`)
 #   never leak into `$out/lib` without accidentally dropping user packages whose name contains "bionic".
@@ -37,10 +40,11 @@
 
 let
   isPlatformPkg = p: p.meta.isPlatformPkg or false;
+  isStatic = p: p.meta.isStatic or false;
 
   getDirectDeps =
-    p:
-    if lib.isDerivation p then
+    skipStatic: p:
+    if lib.isDerivation p && !(skipStatic && isStatic p) then
       lib.filter (d: lib.isDerivation d && d ? outPath) (
         (p.buildInputs or [ ]) ++ (p.propagatedBuildInputs or [ ])
       )
@@ -48,22 +52,22 @@ let
       [ ];
 
   closeRuntimeClosure =
-    pkgs:
+    skipStatic: pkgs:
     let
       step =
         current:
         let
-          deps = lib.concatMap getDirectDeps current;
+          deps = lib.concatMap (getDirectDeps skipStatic) current;
           next = lib.unique (current ++ deps);
         in
         if builtins.length next == builtins.length current then current else step next;
     in
     step pkgs;
 
-  resolveDeps =
-    if includeDeps != null then includeDeps else !(lib.all (p: p.meta.isStatic or false) packages);
+  resolveDeps = if includeDeps != null then includeDeps else lib.any (p: !(isStatic p)) packages;
 
-  basePackages = if resolveDeps then closeRuntimeClosure packages else packages;
+  basePackages =
+    if includeDeps == false then packages else closeRuntimeClosure (includeDeps == null) packages;
 
   needsLibcxx =
     if includeLibcxx != null then
