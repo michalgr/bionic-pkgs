@@ -168,11 +168,21 @@ check_elf_libcxx() {
   return "$status"
 }
 
+VERIFY_TMP_LIST=""
+
+cleanup_verify_tmp() {
+  if [ -n "${VERIFY_TMP_LIST:-}" ]; then
+    rm -f -- "$VERIFY_TMP_LIST"
+    VERIFY_TMP_LIST=""
+  fi
+}
+
 # Guard against C++ packages omitting meta.needsLibcxx = true (which leaves libc++.so.1 out of standalone pushes).
 verify_libcxx_needed() {
   local canonical_stage="$1"
   local readelf_bin="$2"
-  local tmp_list elf_file rc
+  local elf_file rc
+  local loop_rc=0
   local missing=0
 
   if ! command -v -- "$readelf_bin" >/dev/null 2>&1; then
@@ -180,12 +190,16 @@ verify_libcxx_needed() {
     return 1
   fi
 
-  tmp_list="$(mktemp)"
+  VERIFY_TMP_LIST="$(mktemp "${TMPDIR:-/tmp}/stage-runtime.XXXXXX")"
+  trap 'cleanup_verify_tmp' EXIT RETURN
+  trap 'cleanup_verify_tmp; trap - INT; kill -INT $$' INT
+  trap 'cleanup_verify_tmp; trap - TERM; kill -TERM $$' TERM
+  trap 'cleanup_verify_tmp; trap - HUP; kill -HUP $$' HUP
+
   if ! (CDPATH='' cd -- "$canonical_stage" && find . -type f \
     \( -path './bin/*' -o -path './sbin/*' -o -path './libexec/*' \
        -o -name '*.so' -o -name '*.so.*' \
-       -o -perm -0100 -o -perm -0010 -o -perm -0001 \) -print0 > "$tmp_list"); then
-    rm -f -- "$tmp_list"
+       -o -perm -0100 -o -perm -0010 -o -perm -0001 \) -print0 > "$VERIFY_TMP_LIST"); then
     echo "ERROR: Failed to scan staged files under '$canonical_stage'." >&2
     return 1
   fi
@@ -196,12 +210,16 @@ verify_libcxx_needed() {
     if [ "$rc" -eq 2 ]; then
       missing=1
     elif [ "$rc" -ne 0 ]; then
-      rm -f -- "$tmp_list"
-      return "$rc"
+      loop_rc="$rc"
+      break
     fi
-  done < "$tmp_list"
+  done < "$VERIFY_TMP_LIST"
 
-  rm -f -- "$tmp_list"
+  cleanup_verify_tmp
+
+  if [ "$loop_rc" -ne 0 ]; then
+    return "$loop_rc"
+  fi
 
   if [ "$missing" -ne 0 ]; then
     echo "HINT: Set 'needsLibcxx = true;' in the package's meta (or pass 'includeLibcxx = true' to runtimeArchive)." >&2
@@ -215,6 +233,8 @@ install_scripts() {
   local env_script_explicit="$3"
   local launcher_bin="$4"
   local launcher_name="$5"
+  local sq="'"
+  local sq_esc="'\\''"
   local escaped_bin
 
   if [ -f "$env_script" ]; then
@@ -229,12 +249,13 @@ install_scripts() {
     if [ -z "$launcher_name" ]; then
       launcher_name="${launcher_bin##*/}-launcher.sh"
     fi
-    escaped_bin="${launcher_bin//\'/\'\\\'\'}"
+    escaped_bin="${launcher_bin//"$sq"/$sq_esc}"
     rm -f -- "$stage_dir/$launcher_name"
     cat << 'LAUNCHER_HEADER' > "$stage_dir/$launcher_name"
 #!/system/bin/sh
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LAUNCHER_HEADER
+    # shellcheck disable=SC2016 # $SCRIPT_DIR and $@ expand at launcher runtime, not staging time.
     printf 'exec "$SCRIPT_DIR/env.sh" '\''%s'\'' "$@"\n' "$escaped_bin" >> "$stage_dir/$launcher_name"
     chmod 755 -- "$stage_dir/$launcher_name"
   fi
