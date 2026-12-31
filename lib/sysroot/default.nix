@@ -4,7 +4,7 @@
 {
   lib,
   stdenvNoCC,
-  fetchzip,
+  fetchurl,
 }:
 
 let
@@ -24,18 +24,34 @@ let
 
   apiVersion = stdenvNoCC.hostPlatform.androidSdkVersion or "34";
 
+  # Extract NDK tarballs directly into $out (case-sensitive /nix/store) rather
+  # than using fetchzip, which unpacks into $TMPDIR/unpack. On macOS, /private/tmp
+  # is case-insensitive APFS, so the 8 case-colliding Linux netfilter headers in
+  # usr/include.tar.gz (e.g. xt_CONNMARK.h / xt_connmark.h) overwrite each other
+  # and cause a fixed-output hash mismatch.
+  fetchNdkArchive =
+    { url, hash }:
+    fetchurl {
+      name = "source";
+      inherit url hash;
+      recursiveHash = true;
+      downloadToTemp = true;
+      postFetch = ''
+        mkdir -p "$out"
+        tar -xzf "$downloadedFile" -C "$out"
+      '';
+    };
+
   # Google Android NDK r27 platform headers (sysroot/usr/include)
-  ndkHeaders = fetchzip {
+  ndkHeaders = fetchNdkArchive {
     url = "https://android.googlesource.com/toolchain/prebuilts/ndk/r27/+archive/77eba0d553f8f58557f99fa98f327eb5f46e0c8c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include.tar.gz";
     hash = "sha256-JA1JVLbea91yx7IHJ4fz4NypO7TjGt2H7kAjQbG3r3A=";
-    stripRoot = false;
   };
 
   # Google Android NDK r27 platform shared library stubs and CRT files (sysroot/usr/lib)
-  ndkLibs = fetchzip {
+  ndkLibs = fetchNdkArchive {
     url = "https://android.googlesource.com/toolchain/prebuilts/ndk/r27/+archive/77eba0d553f8f58557f99fa98f327eb5f46e0c8c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib.tar.gz";
     hash = "sha256-fwiJ0h/wZDTzNwy8WIcw6KdLzgeLedDjZ9nR37zjk2Q=";
-    stripRoot = false;
   };
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
