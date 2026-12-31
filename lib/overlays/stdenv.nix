@@ -21,7 +21,7 @@ let
     ];
     ldflags = [
       "-rpath"
-      "\\$ORIGIN/../lib"
+      "\$ORIGIN/../lib"
       # Android 15+ 16 KB memory page alignment for ELF LOAD segments
       "-z"
       "max-page-size=16384"
@@ -44,8 +44,9 @@ in
       (
         final.writeScript "bionic-fixup.sh" ''
           # Export canonical compilation and linker flags into environment at setup hook source time
+          # Single-quote ldflagsString so bash preserves literal $ORIGIN while expanding pre-existing NIX_LDFLAGS
           export NIX_CFLAGS_COMPILE="${bionicFlags.cflagsString} ''${NIX_CFLAGS_COMPILE:-}"
-          export NIX_LDFLAGS="${bionicFlags.ldflagsString} ''${NIX_LDFLAGS:-}"
+          export NIX_LDFLAGS='${bionicFlags.ldflagsString}'"''${NIX_LDFLAGS:+ ''${NIX_LDFLAGS}}"
 
           # Suppress Nixpkgs automatic RPATH generation and self-rpath injection
           export NIX_DONT_SET_RPATH=1
@@ -72,7 +73,7 @@ in
         ''
       );
 
-  # Automatically equip target stdenv with Bionic flags, compatibility shims, and postFixup RPATH hook
+  # Automatically equip target stdenv with Bionic flags and link-time RPATH setup hook
   stdenv = prev.stdenv.override (old: {
     extraNativeBuildInputs = (old.extraNativeBuildInputs or [ ]) ++ [ final.bionicFixupHook ];
   });
