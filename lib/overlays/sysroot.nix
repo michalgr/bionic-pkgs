@@ -21,9 +21,12 @@ final: prev: {
   #
   # Inherits `meta.isPlatformPkg = true` from `final.bionic.meta` so
   # `runtime-archive` never stages the NDK `libz.so` stub into runtime archives.
-  zlib = final.stdenvNoCC.mkDerivation {
+  zlib = final.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "bionic-zlib";
-    version = "1.3.2";
+    # NDK r27 <zlib.h> defines ZLIB_VERSION "1.3.0.1-motley" (ZLIB_VERNUM 0x1301).
+    # Use the numeric dotted version so pkg-config, CMake, Meson, and Nix version
+    # comparisons work cleanly without the upstream "-motley" development suffix.
+    version = "1.3.0.1";
 
     dontUnpack = true;
     dontConfigure = true;
@@ -47,14 +50,15 @@ final: prev: {
 
       substitute ${../sysroot/pkgconfig/zlib.pc.in} "$dev/lib/pkgconfig/zlib.pc" \
         --subst-var-by out "$out" \
-        --subst-var-by dev "$dev"
+        --subst-var-by dev "$dev" \
+        --subst-var-by version "${finalAttrs.version}"
       ln -s "$dev/lib/pkgconfig/zlib.pc" "$dev/share/pkgconfig/zlib.pc"
     '';
 
     meta = final.bionic.meta // {
       description = "Android platform zlib NDK stub, headers, and pkg-config metadata";
     };
-  };
+  });
 
   # Expose Linux kernel headers from sanitized Bionic sysroot
   linuxHeaders = final.bionic.dev;

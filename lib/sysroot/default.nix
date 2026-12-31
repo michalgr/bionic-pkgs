@@ -47,8 +47,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   dontBuild = true;
 
   installPhase = ''
-    mkdir -p "$dev/include" "$dev/lib/pkgconfig" "$dev/share/pkgconfig"
-    mkdir -p "$out/lib"
+    mkdir -p "$dev/include" "$out/lib"
 
     # =========================================================================
     # 1. Install NDK r27 Sysroot Headers
@@ -86,18 +85,23 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # =========================================================================
     # 3. Install Platform Shared Libraries and CRT Objects
     # =========================================================================
-    apiDir=""
-    if [ -d "${ndkLibs}/${targetArchDir}/${apiVersion}" ]; then
-      apiDir="${ndkLibs}/${targetArchDir}/${apiVersion}"
-    else
-      # Fall back to highest available API level directory
-      apiDir="$(ls -d "${ndkLibs}/${targetArchDir}"/[0-9]* 2>/dev/null | sort -V | tail -n 1)"
+    apiDir="${ndkLibs}/${targetArchDir}/${apiVersion}"
+    if [ ! -d "$apiDir" ]; then
+      echo "bionic: NDK API ${apiVersion} library directory not found: $apiDir" >&2
+      echo "bionic: available API directories for ${targetArchDir}:" >&2
+      available="$(
+        for dir in "${ndkLibs}/${targetArchDir}"/[0-9]*; do
+          if [ -d "$dir" ]; then
+            echo "  $(basename "$dir")"
+          fi
+        done | sort -V
+      )"
+      echo "''${available:-  (none)}" >&2
+      exit 1
     fi
 
-    if [ -n "$apiDir" ] && [ -d "$apiDir" ]; then
-      cp -v "$apiDir"/*.so "$out/lib/" || true
-      cp -v "$apiDir"/*.o "$out/lib/" || true
-    fi
+    cp -v "$apiDir"/*.so "$out/lib/"
+    cp -v "$apiDir"/*.o "$out/lib/"
 
     # GCC CRT naming compatibility symlinks
     ln -sf crtbegin_dynamic.o "$out/lib/crtbegin.o"
@@ -128,14 +132,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     echo "INPUT(libc.so)" > "$out/lib/libc.a"
     echo "INPUT(libz.so)" > "$out/lib/libz.a"
     echo "INPUT(liblog.so)" > "$out/lib/liblog.a"
-
-    # =========================================================================
-    # 5. Pkg-config Definitions for Android Platform zlib
-    # =========================================================================
-    substitute ${./pkgconfig/zlib.pc.in} "$dev/lib/pkgconfig/zlib.pc" \
-      --subst-var-by out "$out" \
-      --subst-var-by dev "$dev"
-    cp "$dev/lib/pkgconfig/zlib.pc" "$dev/share/pkgconfig/zlib.pc"
   '';
 
   outputs = [
